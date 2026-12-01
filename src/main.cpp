@@ -1,0 +1,97 @@
+#include "snake.hpp"
+
+#include "httplib.h"
+#include <nlohmann/json.hpp>
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+namespace {
+
+// Edit these to customize the snake shown in the Battlesnake dashboard.
+constexpr const char* kApiVersion = "1";
+constexpr const char* kAuthor = "cheta";
+constexpr const char* kColor = "#3DDC97";
+constexpr const char* kHead = "fang";
+constexpr const char* kTail = "round-bum";
+constexpr const char* kVersion = "0.1.0";
+
+nlohmann::json snake_info() {
+  return {
+      {"apiversion", kApiVersion},
+      {"author", kAuthor},
+      {"color", kColor},
+      {"head", kHead},
+      {"tail", kTail},
+      {"version", kVersion},
+  };
+}
+
+void log_event(const char* event, const std::string& body) {
+  const auto state = nlohmann::json::parse(body, nullptr, false);
+  if (state.is_discarded() || !state.contains("game") || !state["game"].is_object()) {
+    std::cout << event << std::endl;
+    return;
+  }
+
+  const std::string id = state["game"].value("id", "?");
+  const int turn = state.value("turn", 0);
+  std::cout << event << " game=" << id << " turn=" << turn << std::endl;
+}
+
+int port_from(int argc, char** argv) {
+  int port = 8080;
+  if (const char* env = std::getenv("PORT")) {
+    if (env[0] != '\0') port = std::atoi(env);
+  }
+  if (argc > 1) port = std::atoi(argv[1]);
+  return port;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  const int port = port_from(argc, argv);
+
+  httplib::Server server;
+
+  // Snake customization. The engine calls this to paint the snake and check latency.
+  server.Get("/", [](const httplib::Request&, httplib::Response& res) {
+    res.set_content(snake_info().dump(), "application/json");
+  });
+
+  // Fired once when a game is about to start. The response is ignored.
+  server.Post("/start", [](const httplib::Request& req, httplib::Response& res) {
+    log_event("start", req.body);
+    res.set_content("{}", "application/json");
+  });
+
+  // Fired every turn. Must answer within the game timeout (usually 500ms).
+  server.Post("/move", [](const httplib::Request& req, httplib::Response& res) {
+    std::string move = "up";
+    try {
+      const auto state = nlohmann::json::parse(req.body);
+      move = battlesnake::choose_move(state);
+    } catch (const std::exception& ex) {
+      std::cerr << "move error: " << ex.what() << std::endl;
+    }
+
+    std::cout << "move " << move << std::endl;
+    const nlohmann::json body = {{"move", move}};
+    res.set_content(body.dump(), "application/json");
+  });
+
+  // Fired once when the game is over. The response is ignored.
+  server.Post("/end", [](const httplib::Request& req, httplib::Response& res) {
+    log_event("end", req.body);
+    res.set_content("{}", "application/json");
+  });
+
+  std::cout << "Battlesnake listening on http://0.0.0.0:" << port << std::endl;
+  if (!server.listen("0.0.0.0", port)) {
+    std::cerr << "Failed to listen on port " << port << std::endl;
+    return 1;
+  }
+  return 0;
+}

@@ -1,0 +1,49 @@
+cmake_minimum_required(VERSION 3.16)
+project(battlesnake LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Some Command Line Tools installs leave a stale usr/include/c++/v1 that
+# shadows the SDK libc++ headers, so <algorithm> fails to resolve. When that
+# happens, point the compiler at the SDK headers instead.
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("#include <algorithm>\nint main(){return 0;}" BATTLESNAKE_HAVE_LIBCXX)
+if(NOT BATTLESNAKE_HAVE_LIBCXX AND APPLE)
+  execute_process(
+    COMMAND xcrun --show-sdk-path
+    OUTPUT_VARIABLE BATTLESNAKE_SDK
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE BATTLESNAKE_SDK_RESULT
+  )
+  set(BATTLESNAKE_LIBCXX "${BATTLESNAKE_SDK}/usr/include/c++/v1")
+  if(BATTLESNAKE_SDK_RESULT EQUAL 0 AND EXISTS "${BATTLESNAKE_LIBCXX}/algorithm")
+    message(STATUS "Using SDK libc++ headers: ${BATTLESNAKE_LIBCXX}")
+    add_compile_options(-nostdinc++ -isystem "${BATTLESNAKE_LIBCXX}")
+  endif()
+endif()
+
+# Header-only dependencies, vendored under third_party/:
+#   cpp-httplib v0.69.0  (third_party/httplib.h)
+#   nlohmann/json v3.12.0 (third_party/nlohmann/json.hpp)
+
+add_executable(battlesnake
+  src/main.cpp
+  src/snake.cpp
+)
+
+target_include_directories(battlesnake PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/third_party
+)
+
+find_package(Threads REQUIRED)
+target_link_libraries(battlesnake PRIVATE Threads::Threads)
+
+if(MSVC)
+  target_compile_options(battlesnake PRIVATE /W4)
+else()
+  target_compile_options(battlesnake PRIVATE -Wall -Wextra -Wpedantic)
+endif()
