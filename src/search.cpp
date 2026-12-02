@@ -12,8 +12,6 @@ namespace battlesnake {
 namespace {
 
 constexpr int kInf = 1000000000;
-constexpr int kHungerHealth = 40;
-constexpr int kEarlyGameTurn = 30;
 constexpr int kWinScore = 1000000;
 constexpr int kLossScore = -1000000;
 
@@ -158,7 +156,7 @@ int voronoi_territory(const SimState& state) {
   return mine - theirs;
 }
 
-int evaluate(const SimState& state) {
+int evaluate(const SimState& state, const EvalWeights& weights) {
   const SimSnake& me = state.snakes[state.you];
   // Later losses hurt less, and earlier wins score higher. Neither can overlap a living game.
   if (!me.alive) return kLossScore + state.turn;
@@ -171,13 +169,14 @@ int evaluate(const SimState& state) {
   }
 
   const int length_diff = static_cast<int>(me.length) - best_other;
-  int score = length_diff * 12 + static_cast<int>(me.health) / 5;
-  score += voronoi_territory(state) * 3;
-  if (state.turn < kEarlyGameTurn && me.length > 0) {
+  const int health_term = weights.health_div > 0 ? static_cast<int>(me.health) / weights.health_div : 0;
+  int score = length_diff * weights.length_diff + health_term;
+  score += voronoi_territory(state) * weights.voronoi;
+  if (state.turn < weights.early_game_turn && me.length > 0) {
     const int cx = state.width / 2;
     const int cy = state.height / 2;
     const int center_dist = std::abs(static_cast<int>(me.body[0].x) - cx) + std::abs(static_cast<int>(me.body[0].y) - cy);
-    score += (cx + cy - center_dist) * 2;
+    score += (cx + cy - center_dist) * weights.center_bonus;
   }
   if (me.length > 0) {
     const int hx = me.body[0].x;
@@ -187,7 +186,7 @@ int evaluate(const SimState& state) {
       if (i == state.you || !state.snakes[i].alive || state.snakes[i].length <= 0) continue;
       const int dist =
           std::abs(hx - static_cast<int>(state.snakes[i].body[0].x)) + std::abs(hy - static_cast<int>(state.snakes[i].body[0].y));
-      if (dist <= 4) {
+      if (dist <= weights.close_opponent_dist) {
         opponent_close = true;
         break;
       }
@@ -196,9 +195,9 @@ int evaluate(const SimState& state) {
       const bool on_x_wall = hx <= 0 || hx >= state.width - 1;
       const bool on_y_wall = hy <= 0 || hy >= state.height - 1;
       if (on_x_wall && on_y_wall) {
-        score -= 30;
+        score -= weights.corner_penalty;
       } else if (on_x_wall || on_y_wall) {
-        score -= 12;
+        score -= weights.wall_penalty;
       }
     }
   }
@@ -206,13 +205,13 @@ int evaluate(const SimState& state) {
   if (hunger > 0) {
     const int food_dist = nearest_food(state);
     if (food_dist >= 0) {
-      score -= (food_dist * hunger * 20) / 100;
+      score -= (food_dist * hunger * weights.hunger_food_weight) / 100;
     }
-    if (me.health < kHungerHealth) {
+    if (me.health < weights.hunger_health) {
       if (food_dist < 0 || food_dist >= me.health) {
-        score -= 400;
+        score -= weights.starve_penalty;
       } else if (food_dist > me.health / 2) {
-        score -= (food_dist - me.health / 2) * 20;
+        score -= (food_dist - me.health / 2) * weights.far_food_penalty;
       }
     }
   }
@@ -303,19 +302,20 @@ bool obvious_suicide(const SimState& state, int index, int direction, const int*
   return false;
 }
 
-Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta);
+Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta,
+                const EvalWeights& weights);
 
 // We raise the score. Opponents lower it. A line outside [alpha, beta] cannot change the result.
-Scored maximize(const SimState& state, int depth, SearchLimit* limit, int alpha, int beta) {
+Scored maximize(const SimState& state, int depth, SearchLimit* limit, int alpha, int beta, const EvalWeights& weights) {
   if (limit != nullptr && limit->out_of_time()) return {0, false};
   const SimSnake& me = state.snakes[state.you];
-  if (!me.alive || won_game(state) || depth <= 0) return {evaluate(state), true};
+  if (!me.alive || won_game(state) || depth <= 0) return {evaluate(state, weights), true};
 
   int best = -kInf;
   for (int direction = 0; direction < 4; ++direction) {
     int chosen[kMaxSnakes] = {};
     chosen[state.you] = direction;
-    const Scored reply = minimize(state, chosen, 0, depth, limit, alpha, beta);
+    const Scored reply = minimize(state, chosen, 0, depth, limit, alpha, beta, weights);
     if (!reply.ok) return reply;
     if (reply.score > best) best = reply.score;
     if (best >= beta) return {best, true};
@@ -324,13 +324,14 @@ Scored maximize(const SimState& state, int depth, SearchLimit* limit, int alpha,
   return {best, true};
 }
 
-Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta) {
+Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta,
+                const EvalWeights& weights) {
   if (limit != nullptr && limit->out_of_time()) return {0, false};
   while (cursor < state.snake_count && (cursor == state.you || !state.snakes[cursor].alive)) ++cursor;
   if (cursor == state.snake_count) {
     SimState next = state;
     step(next, chosen);
-    return maximize(next, depth - 1, limit, alpha, beta);
+    return maximize(next, depth - 1, limit, alpha, beta, weights);
   }
 
   int options[4];
@@ -346,7 +347,7 @@ Scored minimize(const SimState& state, int* chosen, int cursor, int depth, Searc
   int best = kInf;
   for (int i = 0; i < option_count; ++i) {
     chosen[cursor] = options[i];
-    const Scored reply = minimize(state, chosen, cursor + 1, depth, limit, alpha, beta);
+    const Scored reply = minimize(state, chosen, cursor + 1, depth, limit, alpha, beta, weights);
     if (!reply.ok) return reply;
     if (reply.score < best) best = reply.score;
     if (best <= alpha) return {best, true};
@@ -357,7 +358,7 @@ Scored minimize(const SimState& state, int* chosen, int cursor, int depth, Searc
 
 // One depth. False when the clock runs out before every reply is scored.
 // `preferred` is tried first. An equal score still keeps the earlier direction.
-bool search_depth(const SimState& state, int depth, SearchLimit* limit, int preferred, int& move) {
+bool search_depth(const SimState& state, int depth, SearchLimit* limit, int preferred, const EvalWeights& weights, int& move) {
   int order[4];
   int count = 0;
   if (preferred >= 0 && preferred < 4) order[count++] = preferred;
@@ -374,7 +375,7 @@ bool search_depth(const SimState& state, int depth, SearchLimit* limit, int pref
     const int direction = order[i];
     int chosen[kMaxSnakes] = {};
     chosen[state.you] = direction;
-    const Scored reply = minimize(state, chosen, 0, depth, limit, alpha, kInf);
+    const Scored reply = minimize(state, chosen, 0, depth, limit, alpha, kInf, weights);
     if (!reply.ok) return false;
     if (reply.score > best || (reply.score == best && direction < best_move)) {
       best = reply.score;
@@ -388,15 +389,15 @@ bool search_depth(const SimState& state, int depth, SearchLimit* limit, int pref
 
 }  // namespace
 
-int minimax_move(const SimState& state, int depth) {
+int minimax_move(const SimState& state, int depth, const EvalWeights& weights) {
   if (depth < 1 || state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return 0;
 
   int best_move = 0;
-  if (!search_depth(state, depth, nullptr, -1, best_move)) return 0;
+  if (!search_depth(state, depth, nullptr, -1, weights, best_move)) return 0;
   return best_move;
 }
 
-Deepening iterative_deepening(const SimState& state, int budget_ms) {
+Deepening iterative_deepening(const SimState& state, int budget_ms, const EvalWeights& weights) {
   Deepening result;
   if (state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return result;
 
@@ -409,7 +410,7 @@ Deepening iterative_deepening(const SimState& state, int budget_ms) {
   for (int depth = 1; depth <= 16; ++depth) {
     if (depth > 1 && std::chrono::steady_clock::now() >= limit.deadline) break;
     int move = 0;
-    if (!search_depth(state, depth, &limit, preferred, move)) break;
+    if (!search_depth(state, depth, &limit, preferred, weights, move)) break;
     result.move = move;
     result.depth = depth;
     preferred = move;
@@ -417,14 +418,14 @@ Deepening iterative_deepening(const SimState& state, int budget_ms) {
   return result;
 }
 
-MoveChoice select_move(const GameState& game) {
+MoveChoice select_move(const GameState& game, const EvalWeights& weights) {
   MoveChoice choice;
   choice.move = choose_move(game);
 
   SimState sim;
   if (!load_sim(game, sim)) return choice;
 
-  const Deepening searched = iterative_deepening(sim, search_budget_ms(game.timeout_ms));
+  const Deepening searched = iterative_deepening(sim, search_budget_ms(game.timeout_ms), weights);
   if (searched.depth < 1 || searched.move < 0 || searched.move > 3) return choice;
 
   choice.move = kDirections[static_cast<std::size_t>(searched.move)].name;
