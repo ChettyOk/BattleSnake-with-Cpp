@@ -130,13 +130,23 @@ int main() {
   expect(!battlesnake::is_occupied(grid, battlesnake::Point{4, 4}), "empty is not occupied");
   expect(!battlesnake::is_occupied(grid, battlesnake::Point{-1, 0}), "a wall is not occupied");
 
-  // Left is our tail, and it leaves next turn. Up is the neck and down is a wall.
+  // Left is a one-cell tail in the corner. Right opens onto the rest of the board.
   battlesnake::GameState tail;
   tail.width = 11;
   tail.height = 11;
   tail.you.body = {{1, 0}, {1, 1}, {0, 1}, {0, 0}};
   tail.snakes.push_back(tail.you);
-  expect(battlesnake::choose_move(tail) == "left", "moves into a tail that will leave");
+  expect(battlesnake::choose_move(tail) == "right", "prefers open space over a one-cell tail square");
+
+  // Up is that tail, and it is the only square that is not a wall or the neck.
+  battlesnake::GameState tail_only;
+  tail_only.width = 11;
+  tail_only.height = 11;
+  tail_only.you.body = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+  tail_only.snakes.push_back(tail_only.you);
+  tail_only.snakes.push_back(battlesnake::Snake{});
+  tail_only.snakes.back().body = {{0, 2}};
+  expect(battlesnake::choose_move(tail_only) == "up", "follows a tail when every other move dies");
 
   // The same shape, but the duplicated tail means this snake just ate.
   battlesnake::GameState ate;
@@ -227,10 +237,39 @@ int main() {
   forced.snakes.back().body = {{0, 2}, {1, 2}, {2, 2}, {3, 2}};
   expect(battlesnake::choose_move(forced) == "up", "takes the head-to-head when every other move dies");
 
+  // Food is one cell up, but that cell is sealed. The rest of the board is open.
+  battlesnake::GameState pocket;
+  pocket.width = 11;
+  pocket.height = 11;
+  pocket.food = {battlesnake::Point{5, 6}};
+  pocket.you.length = 4;
+  pocket.you.body = {{5, 5}, {5, 4}, {5, 3}, {5, 2}};
+  pocket.snakes.push_back(pocket.you);
+  for (const battlesnake::Point block : {battlesnake::Point{5, 7}, battlesnake::Point{4, 6}, battlesnake::Point{6, 6}}) {
+    pocket.snakes.push_back(battlesnake::Snake{});
+    pocket.snakes.back().length = 1;
+    pocket.snakes.back().body = {block};
+  }
+  expect(battlesnake::choose_move(pocket) == "left", "rejects a pocket smaller than the body");
+
+  // The sealed cell is the only square that is not a wall or a neck.
+  battlesnake::GameState only_pocket;
+  only_pocket.width = 11;
+  only_pocket.height = 11;
+  only_pocket.you.length = 4;
+  only_pocket.you.body = {{0, 0}, {1, 0}, {2, 0}, {3, 0}};
+  only_pocket.snakes.push_back(only_pocket.you);
+  for (const battlesnake::Point block : {battlesnake::Point{0, 2}, battlesnake::Point{1, 1}}) {
+    only_pocket.snakes.push_back(battlesnake::Snake{});
+    only_pocket.snakes.back().length = 1;
+    only_pocket.snakes.back().body = {block};
+  }
+  expect(battlesnake::choose_move(only_pocket) == "up", "enters a small pocket when every other move dies");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "head-to-head avoidance and aggression tests passed" << std::endl;
+  std::cout << "head-to-head and flood-fill tests passed" << std::endl;
   return 0;
 }

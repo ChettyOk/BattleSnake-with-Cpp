@@ -40,6 +40,33 @@ bool body_blocks(const GameState& state, const Grid& grid, Point point) {
   return false;
 }
 
+// Cells this move can reach, including the destination. A tail that leaves is open.
+int reachable_cells(const GameState& state, const Grid& grid, Point start) {
+  if (!is_in_bounds(grid, start) || body_blocks(state, grid, start)) return 0;
+
+  const auto width = static_cast<std::size_t>(grid.width);
+  std::vector<char> seen(width * static_cast<std::size_t>(grid.height), 0);
+  std::vector<Point> stack;
+  stack.push_back(start);
+  seen[static_cast<std::size_t>(start.y) * width + static_cast<std::size_t>(start.x)] = 1;
+
+  int count = 0;
+  while (!stack.empty()) {
+    const Point current = stack.back();
+    stack.pop_back();
+    ++count;
+    for (const Direction& direction : kDirections) {
+      const Point next{current.x + direction.dx, current.y + direction.dy};
+      if (!is_in_bounds(grid, next) || body_blocks(state, grid, next)) continue;
+      const auto index = static_cast<std::size_t>(next.y) * width + static_cast<std::size_t>(next.x);
+      if (seen[index] != 0) continue;
+      seen[index] = 1;
+      stack.push_back(next);
+    }
+  }
+  return count;
+}
+
 constexpr int kSafe = 0;
 constexpr int kBodyHit = 1;
 constexpr int kWall = 2;
@@ -105,8 +132,15 @@ std::string choose_move(const GameState& state) {
     // Among safe squares, prefer food, then a square that is not a hazard.
     // Beating a shorter snake is a tie-break. Losing to a longer one outweighs food, but not dying.
     const int collision = penalty == kSafe ? head_to_head_adjustment(state, move.destination) : 0;
+    int space_penalty = 0;
+    if (penalty == kSafe) {
+      const int reachable = reachable_cells(state, grid, move.destination);
+      const int need = snake_length(state.you);
+      if (reachable < need) space_penalty = 500 + (need - reachable);
+    }
     const int score = penalty == kSafe
-                          ? nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0) + collision
+                          ? nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0) +
+                                collision + space_penalty
                           : 0;
     const bool better_penalty = penalty < best_penalty;
     const bool better_safe = penalty == kSafe && penalty == best_penalty && score < best_score;

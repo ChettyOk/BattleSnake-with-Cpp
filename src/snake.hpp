@@ -10,6 +10,7 @@ namespace battlesnake {
 // Returns "up", "down", "left", or "right".
 // A safe move wins. Among those, avoid a square next to an equal or longer head
 // when another safe square exists, and prefer a square next to a shorter head.
+// Reject a pocket smaller than this snake when a larger area is open.
 // If every move loses, a body hit beats a wall.
 std::string choose_move(const GameState& state);
 
