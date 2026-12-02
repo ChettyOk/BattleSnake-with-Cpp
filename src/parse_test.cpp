@@ -72,7 +72,7 @@ int main() {
       "hazards": [],
       "snakes": [{
         "id": "me",
-        "health": 40,
+        "health": 30,
         "body": [{"x": 5, "y": 5}, {"x": 5, "y": 4}, {"x": 5, "y": 3}],
         "head": {"x": 5, "y": 5},
         "length": 3
@@ -80,13 +80,20 @@ int main() {
     },
     "you": {
       "id": "me",
-      "health": 40,
+      "health": 30,
       "body": [{"x": 5, "y": 5}, {"x": 5, "y": 4}, {"x": 5, "y": 3}],
       "head": {"x": 5, "y": 5},
       "length": 3
     }
   })");
-  expect(battlesnake::choose_move(battlesnake::parse_state(hungry)) == "right", "food choice still uses the parsed state");
+  expect(battlesnake::choose_move(battlesnake::parse_state(hungry)) == "right", "a hungry snake follows the food path");
+
+  battlesnake::GameState fed = battlesnake::parse_state(hungry);
+  fed.you.health = 40;
+  for (auto& snake : fed.snakes) {
+    if (snake.id == fed.you.id) snake.health = 40;
+  }
+  expect(battlesnake::choose_move(fed) == "up", "at 40 health the snake does not chase food");
 
   const battlesnake::GameState empty = battlesnake::parse_state(nlohmann::json::object());
   expect(empty.turn == 0 && empty.you.body.empty() && empty.snakes.empty(), "missing body");
@@ -294,6 +301,6 @@ int main() {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "head-to-head, flood-fill, and food-race tests passed" << std::endl;
+  std::cout << "head-to-head, flood-fill, food-race, and hunger tests passed" << std::endl;
   return 0;
 }

@@ -72,6 +72,7 @@ int reachable_cells(const GameState& state, const Grid& grid, Point start) {
 constexpr int kSafe = 0;
 constexpr int kBodyHit = 1;
 constexpr int kWall = 2;
+constexpr int kHungerHealth = 40;
 
 int move_penalty(const GameState& state, const Grid& grid, Point point) {
   if (!is_in_bounds(grid, point)) return kWall;
@@ -189,12 +190,15 @@ std::string choose_move(const GameState& state) {
   const std::vector<int> rivals = enemy_distances(state, grid);
   const auto moves = possible_moves(head);
 
+  const bool hungry = state.you.health < kHungerHealth;
   std::array<int, 4> race{{-1, -1, -1, -1}};
   bool any_food = false;
-  for (std::size_t i = 0; i < moves.size(); ++i) {
-    if (move_penalty(state, grid, moves[i].destination) != kSafe) continue;
-    race[i] = food_race_distance(state, grid, moves[i].destination, rivals);
-    if (race[i] >= 0) any_food = true;
+  if (hungry) {
+    for (std::size_t i = 0; i < moves.size(); ++i) {
+      if (move_penalty(state, grid, moves[i].destination) != kSafe) continue;
+      race[i] = food_race_distance(state, grid, moves[i].destination, rivals);
+      if (race[i] >= 0) any_food = true;
+    }
   }
 
   const char* best = nullptr;
@@ -204,20 +208,22 @@ std::string choose_move(const GameState& state) {
   for (std::size_t i = 0; i < moves.size(); ++i) {
     const Move& move = moves[i];
     const int penalty = move_penalty(state, grid, move.destination);
-    // Among safe squares, prefer food this snake reaches first, then an open square.
+    // Hungry snakes chase food they can reach first. Otherwise a larger area wins.
     // Beating a shorter snake is a tie-break. Losing to a longer one outweighs food, but not dying.
     const int collision = penalty == kSafe ? head_to_head_adjustment(state, move.destination) : 0;
     int space_penalty = 0;
+    int space_score = 0;
     if (penalty == kSafe) {
       const int reachable = reachable_cells(state, grid, move.destination);
       const int need = snake_length(state.you);
       if (reachable < need) space_penalty = 500 + (need - reachable);
+      if (!hungry) space_score = grid.width * grid.height - reachable;
     }
     int food_score = 0;
-    if (penalty == kSafe && any_food) food_score = race[i] < 0 ? 100 : race[i] * 2;
-    const int score = penalty == kSafe
-                          ? food_score + (hazards.count(move.destination) != 0 ? 1 : 0) + collision + space_penalty
-                          : 0;
+    if (hungry && penalty == kSafe && any_food) food_score = race[i] < 0 ? 100 : race[i] * 2;
+    const int score = penalty == kSafe ? food_score + space_score + (hazards.count(move.destination) != 0 ? 1 : 0) +
+                                             collision + space_penalty
+                                       : 0;
     const bool better_penalty = penalty < best_penalty;
     const bool better_safe = penalty == kSafe && penalty == best_penalty && score < best_score;
     if (best == nullptr || better_penalty || better_safe) {
