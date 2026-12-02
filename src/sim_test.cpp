@@ -326,6 +326,74 @@ int main() {
 
   test_step();
 
+  // Edge case: turn-0 stacked body (all segments on the same square) moves cleanly without self-hit.
+  {
+    battlesnake::SimState stacked;
+    stacked.width = 11;
+    stacked.height = 11;
+    stacked.snake_count = 1;
+    stacked.snakes[0].health = 100;
+    stacked.snakes[0].length = 3;
+    stacked.snakes[0].alive = 1;
+    stacked.snakes[0].body[0] = {5, 5};
+    stacked.snakes[0].body[1] = {5, 5};
+    stacked.snakes[0].body[2] = {5, 5};
+    const int moves[1] = {0};  // up
+    battlesnake::step(stacked, moves);
+    expect(stacked.snakes[0].alive == 1, "turn-0 stacked snake stays alive after first move");
+    expect(stacked.snakes[0].body[0] == battlesnake::SimPoint{5, 6}, "turn-0 head advances");
+    expect(stacked.snakes[0].body[1] == battlesnake::SimPoint{5, 5} &&
+               stacked.snakes[0].body[2] == battlesnake::SimPoint{5, 5},
+           "turn-0 remaining segments stay stacked");
+  }
+
+  // Edge case: equal-length simultaneous food eating -> both grow, both die head-to-head, food removed.
+  {
+    battlesnake::SimState sim;
+    sim.width = 11;
+    sim.height = 11;
+    sim.snake_count = 2;
+    sim.snakes[0].health = 50;
+    sim.snakes[0].length = 3;
+    sim.snakes[0].alive = 1;
+    sim.snakes[0].body[0] = {4, 5};
+    sim.snakes[0].body[1] = {3, 5};
+    sim.snakes[0].body[2] = {2, 5};
+    sim.snakes[1].health = 50;
+    sim.snakes[1].length = 3;
+    sim.snakes[1].alive = 1;
+    sim.snakes[1].body[0] = {6, 5};
+    sim.snakes[1].body[1] = {7, 5};
+    sim.snakes[1].body[2] = {8, 5};
+    battlesnake::sim_set_bit(sim.food, 5 * sim.width + 5, true);
+    const int moves[2] = {3, 2};  // right, left -> both land on (5,5)
+    battlesnake::step(sim, moves);
+    expect(!sim.snakes[0].alive && sim.snakes[0].cause == battlesnake::Cause::head_to_head,
+           "equal-length simultaneous food eat kills snake 0 head-to-head");
+    expect(!sim.snakes[1].alive && sim.snakes[1].cause == battlesnake::Cause::head_to_head,
+           "equal-length simultaneous food eat kills snake 1 head-to-head");
+    expect(!battlesnake::sim_has_food(sim, 5, 5), "simultaneously eaten food is removed");
+  }
+
+  // Edge case: empty/missing hazards list loads cleanly with no hazard bits set.
+  {
+    const auto no_hazards = nlohmann::json::parse(R"({
+      "turn": 0,
+      "board": {
+        "width": 7,
+        "height": 7,
+        "food": [],
+        "snakes": [{"id": "me", "health": 100, "body": [{"x": 3, "y": 3}, {"x": 3, "y": 3}, {"x": 3, "y": 3}]}]
+      },
+      "you": {"id": "me", "health": 100, "body": [{"x": 3, "y": 3}, {"x": 3, "y": 3}, {"x": 3, "y": 3}]}
+    })");
+    const battlesnake::GameState g = battlesnake::parse_state(no_hazards);
+    expect(g.hazards.empty(), "missing hazards parses as empty");
+    battlesnake::SimState s;
+    expect(battlesnake::load_sim(g, s), "empty hazards board loads");
+    expect(!battlesnake::sim_has_hazard(s, 3, 3), "no hazard bits set");
+  }
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failure(s)" << std::endl;
     return 1;

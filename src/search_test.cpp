@@ -188,6 +188,28 @@ int main() {
     expect(choice.depth >= 1, "board size " + std::to_string(dim) + " finishes a search");
   }
 
+  // Edge case: turn-0 stacked body with empty hazards finishes search and picks a valid move.
+  {
+    battlesnake::Snake me;
+    me.id = "me";
+    me.health = 100;
+    me.length = 3;
+    me.body.push_back({5, 5});
+    me.body.push_back({5, 5});
+    me.body.push_back({5, 5});
+    battlesnake::GameState game;
+    game.width = 11;
+    game.height = 11;
+    game.turn = 0;
+    game.timeout_ms = 5;
+    game.you = me;
+    game.snakes.push_back(me);
+    const battlesnake::MoveChoice choice = battlesnake::select_move(game);
+    expect(choice.depth >= 1, "turn-0 stacked body finishes a search");
+    expect(choice.move == "up" || choice.move == "down" || choice.move == "left" || choice.move == "right",
+           "turn-0 stacked body returns a valid direction, got " + choice.move);
+  }
+
   {
     auto state = board(11, 11);
     state.you = 0;
