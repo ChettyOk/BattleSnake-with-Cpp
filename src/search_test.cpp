@@ -79,6 +79,15 @@ int main() {
 
   {
     auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{9, 9}, {9, 8}, {9, 7}}, 100);
+    add_snake(state, {{10, 10}, {9, 10}, {8, 10}, {7, 10}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "left", "dodges the only square a longer snake can reach, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 20);
     add_snake(state, {{8, 8}, {8, 7}, {8, 6}}, 90);
     put_food(state, 8, 5);

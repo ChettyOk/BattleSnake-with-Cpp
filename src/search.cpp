@@ -103,6 +103,72 @@ struct Scored {
   bool ok = true;
 };
 
+// Segments that are still occupied after this snake moves. A normal tail drops.
+int segments_that_remain(const SimSnake& snake) {
+  if (snake.length <= 1) return 0;
+  if (snake.body[snake.length - 1] == snake.body[snake.length - 2]) return snake.length;
+  return snake.length - 1;
+}
+
+// Starvation and walls are removed before body collision, so they do not block anyone.
+bool dies_before_collision(const SimState& state, const SimSnake& snake, int direction) {
+  const int x = static_cast<int>(snake.body[0].x) + kDx[direction];
+  const int y = static_cast<int>(snake.body[0].y) + kDy[direction];
+  if (x < 0 || y < 0 || x >= state.width || y >= state.height) return true;
+  if (sim_has_food(state, x, y)) return false;
+  int health = static_cast<int>(snake.health) - 1;
+  if (sim_has_hazard(state, x, y)) health -= state.hazard_damage;
+  return health <= 0;
+}
+
+bool can_die_before_collision(const SimState& state, int index) {
+  const SimSnake& snake = state.snakes[index];
+  for (int direction = 0; direction < 4; ++direction) {
+    if (dies_before_collision(state, snake, direction)) return true;
+  }
+  return false;
+}
+
+// True when `index` still covers (x, y) after it moves `direction`, ignoring its new head.
+bool covers_after_move(const SimState& state, int index, int direction, int x, int y) {
+  if (dies_before_collision(state, state.snakes[index], direction)) return false;
+  const SimSnake& snake = state.snakes[index];
+  const int kept = segments_that_remain(snake);
+  for (int part = 0; part < kept; ++part) {
+    if (snake.body[part].x == x && snake.body[part].y == y) return true;
+  }
+  return false;
+}
+
+// Dies no matter what the snakes who have not moved yet decide to do.
+bool obvious_suicide(const SimState& state, int index, int direction, const int* chosen, int cursor) {
+  const SimSnake& snake = state.snakes[index];
+  if (snake.length <= 0) return true;
+  const int x = static_cast<int>(snake.body[0].x) + kDx[direction];
+  const int y = static_cast<int>(snake.body[0].y) + kDy[direction];
+  if (dies_before_collision(state, snake, direction)) return true;
+
+  const int own_kept = segments_that_remain(snake);
+  for (int part = 0; part < own_kept; ++part) {
+    if (snake.body[part].x == x && snake.body[part].y == y) return true;
+  }
+
+  for (int other = 0; other < state.snake_count; ++other) {
+    if (other == index || !state.snakes[other].alive || state.snakes[other].length <= 0) continue;
+    if (other == state.you || other < cursor) {
+      if (covers_after_move(state, other, chosen[other], x, y)) return true;
+      continue;
+    }
+    if (can_die_before_collision(state, other)) continue;
+    const SimSnake& them = state.snakes[other];
+    const int kept = segments_that_remain(them);
+    for (int part = 0; part < kept; ++part) {
+      if (them.body[part].x == x && them.body[part].y == y) return true;
+    }
+  }
+  return false;
+}
+
 Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta);
 
 // We raise the score. Opponents lower it. A line outside [alpha, beta] cannot change the result.
@@ -133,9 +199,19 @@ Scored minimize(const SimState& state, int* chosen, int cursor, int depth, Searc
     return maximize(next, depth - 1, limit, alpha, beta);
   }
 
-  int best = kInf;
+  int options[4];
+  int option_count = 0;
   for (int direction = 0; direction < 4; ++direction) {
-    chosen[cursor] = direction;
+    if (!obvious_suicide(state, cursor, direction, chosen, cursor)) options[option_count++] = direction;
+  }
+  // A trapped snake still has to move. Try every fatal move so the death is real.
+  if (option_count == 0) {
+    for (int direction = 0; direction < 4; ++direction) options[option_count++] = direction;
+  }
+
+  int best = kInf;
+  for (int i = 0; i < option_count; ++i) {
+    chosen[cursor] = options[i];
     const Scored reply = minimize(state, chosen, cursor + 1, depth, limit, alpha, beta);
     if (!reply.ok) return reply;
     if (reply.score < best) best = reply.score;

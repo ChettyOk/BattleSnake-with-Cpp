@@ -7,6 +7,7 @@ namespace battlesnake {
 // Direction index in kDx/kDy order. Looks ahead `depth` full turns.
 // We choose a move. Every other snake then picks the joint reply that leaves us worst off.
 // Alpha-beta drops lines that cannot change that result.
+// Opponent moves that are a sure wall or body hit are skipped.
 int minimax_move(const SimState& state, int depth);
 
 struct Deepening {
