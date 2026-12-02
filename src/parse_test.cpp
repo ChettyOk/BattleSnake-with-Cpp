@@ -182,10 +182,42 @@ int main() {
   trapped.snakes.back().body = {{6, 10}, {6, 9}};
   expect(battlesnake::choose_move(trapped) == "down", "least-bad move hits a body instead of the wall above");
 
+  // Food is up, and an equal-length head sits one square past that. Left is safe.
+  battlesnake::GameState duel;
+  duel.width = 11;
+  duel.height = 11;
+  duel.food = {battlesnake::Point{5, 9}};
+  duel.you.length = 3;
+  duel.you.body = {{5, 5}, {5, 4}, {5, 3}};
+  duel.snakes.push_back(duel.you);
+  duel.snakes.push_back(battlesnake::Snake{});
+  duel.snakes.back().id = "equal";
+  duel.snakes.back().length = 3;
+  duel.snakes.back().body = {{5, 7}, {6, 7}, {7, 7}};
+  expect(battlesnake::choose_move(duel) == "left", "avoids a square beside an equal or longer head");
+
+  // The same shape, but the other snake is shorter, so the food square stays available.
+  duel.snakes.back().length = 2;
+  duel.snakes.back().body = {{5, 7}, {6, 7}};
+  expect(battlesnake::choose_move(duel) == "up", "a shorter head is not avoided yet");
+
+  // Up is the only safe square, even though a longer head can reach it.
+  battlesnake::GameState forced;
+  forced.width = 11;
+  forced.height = 11;
+  forced.you.length = 3;
+  forced.you.body = {{0, 0}, {1, 0}, {2, 0}};
+  forced.snakes.push_back(forced.you);
+  forced.snakes.push_back(battlesnake::Snake{});
+  forced.snakes.back().id = "longer";
+  forced.snakes.back().length = 4;
+  forced.snakes.back().body = {{0, 2}, {1, 2}, {2, 2}, {3, 2}};
+  expect(battlesnake::choose_move(forced) == "up", "takes the head-to-head when every other move dies");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "parse, grid, filter, tail, and fallback tests passed" << std::endl;
+  std::cout << "parse, grid, filter, tail, fallback, and head-to-head tests passed" << std::endl;
   return 0;
 }

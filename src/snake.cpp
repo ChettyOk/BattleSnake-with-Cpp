@@ -50,6 +50,28 @@ int move_penalty(const GameState& state, const Grid& grid, Point point) {
   return kSafe;
 }
 
+int snake_length(const Snake& snake) {
+  if (snake.length > 0) return snake.length;
+  return static_cast<int>(snake.body.size());
+}
+
+// True when the square shares a side with the head of a snake at least as long as us.
+// That snake can move into the square this turn and win, or tie, the collision.
+bool head_to_head_risk(const GameState& state, Point destination) {
+  if (state.you.body.empty()) return false;
+  const int mine = snake_length(state.you);
+  const Point mine_head = state.you.body.front();
+
+  for (const auto& snake : state.snakes) {
+    if (snake.body.empty() || snake.body.front() == mine_head) continue;
+    if (snake_length(snake) < mine) continue;
+    const Point enemy = snake.body.front();
+    const int distance = std::abs(enemy.x - destination.x) + std::abs(enemy.y - destination.y);
+    if (distance == 1) return true;
+  }
+  return false;
+}
+
 int nearest_food(const Point& next, const std::vector<Point>& food) {
   if (food.empty()) return 0;
 
@@ -79,8 +101,10 @@ std::string choose_move(const GameState& state) {
   for (const Move& move : possible_moves(head)) {
     const int penalty = move_penalty(state, grid, move.destination);
     // Among safe squares, prefer food, then a square that is not a hazard.
+    // A possible head-to-head with an equal or longer snake outweighs food, but not dying.
+    const int collision = penalty == kSafe && head_to_head_risk(state, move.destination) ? 1000 : 0;
     const int score = penalty == kSafe
-                          ? nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0)
+                          ? nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0) + collision
                           : 0;
     const bool better_penalty = penalty < best_penalty;
     const bool better_safe = penalty == kSafe && penalty == best_penalty && score < best_score;
