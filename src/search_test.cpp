@@ -155,6 +155,15 @@ int main() {
 
   {
     auto state = board(11, 11);
+    state.constrictor = 1;
+    // Tail at (4,5) does NOT vacate in constrictor, so stepping left into (4,5) is fatal.
+    add_snake(state, {{5, 5}, {5, 4}, {4, 4}, {4, 5}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) != "left", "constrictor does not step into its own tail, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
     state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);

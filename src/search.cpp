@@ -164,6 +164,20 @@ int evaluate(const SimState& state, const EvalWeights& weights) {
   if (!me.alive) return kLossScore + state.turn;
   if (won_game(state)) return kWinScore - state.turn;
 
+  if (state.constrictor != 0) {
+    // No food and snakes keep growing: Voronoi space is everything.
+    int score = voronoi_territory(state) * weights.voronoi * 4;
+    if (state.wrapped == 0 && me.length > 0) {
+      const int hx = me.body[0].x;
+      const int hy = me.body[0].y;
+      const bool on_x_wall = hx <= 0 || hx >= state.width - 1;
+      const bool on_y_wall = hy <= 0 || hy >= state.height - 1;
+      if (on_x_wall && on_y_wall) score -= weights.corner_penalty;
+      else if (on_x_wall || on_y_wall) score -= weights.wall_penalty;
+    }
+    return score;
+  }
+
   int best_other = 0;
   for (int i = 0; i < state.snake_count; ++i) {
     if (i == state.you || !state.snakes[i].alive) continue;
@@ -242,7 +256,8 @@ struct Scored {
 };
 
 // Segments that are still occupied after this snake moves. A normal tail drops.
-int segments_that_remain(const SimSnake& snake) {
+int segments_that_remain(const SimState& state, const SimSnake& snake) {
+  if (state.constrictor != 0) return snake.length;
   if (snake.length <= 1) return 0;
   if (snake.body[snake.length - 1] == snake.body[snake.length - 2]) return snake.length;
   return snake.length - 1;
@@ -253,6 +268,7 @@ bool dies_before_collision(const SimState& state, const SimSnake& snake, int dir
   int x = 0;
   int y = 0;
   if (!sim_step_point(state, snake.body[0].x, snake.body[0].y, direction, x, y)) return true;
+  if (state.constrictor != 0) return false;
   if (sim_has_food(state, x, y)) return false;
   int health = static_cast<int>(snake.health) - 1;
   if (sim_has_hazard(state, x, y)) health -= state.hazard_damage;
@@ -271,7 +287,7 @@ bool can_die_before_collision(const SimState& state, int index) {
 bool covers_after_move(const SimState& state, int index, int direction, int x, int y) {
   if (dies_before_collision(state, state.snakes[index], direction)) return false;
   const SimSnake& snake = state.snakes[index];
-  const int kept = segments_that_remain(snake);
+  const int kept = segments_that_remain(state, snake);
   for (int part = 0; part < kept; ++part) {
     if (snake.body[part].x == x && snake.body[part].y == y) return true;
   }
@@ -287,7 +303,7 @@ bool obvious_suicide(const SimState& state, int index, int direction, const int*
   if (!sim_step_point(state, snake.body[0].x, snake.body[0].y, direction, x, y)) return true;
   if (dies_before_collision(state, snake, direction)) return true;
 
-  const int own_kept = segments_that_remain(snake);
+  const int own_kept = segments_that_remain(state, snake);
   for (int part = 0; part < own_kept; ++part) {
     if (snake.body[part].x == x && snake.body[part].y == y) return true;
   }
@@ -300,7 +316,7 @@ bool obvious_suicide(const SimState& state, int index, int direction, const int*
     }
     if (can_die_before_collision(state, other)) continue;
     const SimSnake& them = state.snakes[other];
-    const int kept = segments_that_remain(them);
+    const int kept = segments_that_remain(state, them);
     for (int part = 0; part < kept; ++part) {
       if (them.body[part].x == x && them.body[part].y == y) return true;
     }

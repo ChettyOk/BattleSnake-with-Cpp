@@ -50,6 +50,7 @@ struct SimState {
   int16_t turn = 0;
   int16_t hazard_damage = 0;
   uint8_t wrapped = 0;
+  uint8_t constrictor = 0;
   uint64_t food[kBitWords]{};
   uint64_t hazard[kBitWords]{};
   SimSnake snakes[kMaxSnakes];
@@ -69,6 +70,7 @@ struct SimState {
     turn = other.turn;
     hazard_damage = other.hazard_damage;
     wrapped = other.wrapped;
+    constrictor = other.constrictor;
     std::memcpy(food, other.food, sizeof(food));
     std::memcpy(hazard, other.hazard, sizeof(hazard));
     for (int i = 0; i < other.snake_count; ++i) {
