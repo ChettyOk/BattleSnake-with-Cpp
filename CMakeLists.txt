@@ -47,6 +47,13 @@ add_executable(sim_test
   src/sim.cpp
 )
 
+add_executable(search_test
+  src/search_test.cpp
+  src/game.cpp
+  src/sim.cpp
+  src/search.cpp
+)
+
 target_include_directories(battlesnake PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/third_party
@@ -59,6 +66,10 @@ target_include_directories(sim_test PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/third_party
 )
+target_include_directories(search_test PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/third_party
+)
 
 find_package(Threads REQUIRED)
 target_link_libraries(battlesnake PRIVATE Threads::Threads)
@@ -67,8 +78,10 @@ if(MSVC)
   target_compile_options(battlesnake PRIVATE /W4)
   target_compile_options(parse_test PRIVATE /W4)
   target_compile_options(sim_test PRIVATE /W4)
+  target_compile_options(search_test PRIVATE /W4)
 else()
   target_compile_options(battlesnake PRIVATE -Wall -Wextra -Wpedantic)
   target_compile_options(parse_test PRIVATE -Wall -Wextra -Wpedantic)
   target_compile_options(sim_test PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(search_test PRIVATE -Wall -Wextra -Wpedantic)
 endif()

@@ -1,0 +1,76 @@
+#include "search.hpp"
+
+#include <iostream>
+#include <string>
+#include <utility>
+
+namespace {
+
+int g_failures = 0;
+
+void expect(bool condition, const std::string& message) {
+  if (condition) return;
+  std::cerr << "FAIL " << message << std::endl;
+  ++g_failures;
+}
+
+battlesnake::SimState board(int width, int height) {
+  battlesnake::SimState state;
+  state.width = static_cast<int8_t>(width);
+  state.height = static_cast<int8_t>(height);
+  return state;
+}
+
+void add_snake(battlesnake::SimState& state, std::initializer_list<std::pair<int, int>> parts, int health) {
+  battlesnake::SimSnake& snake = state.snakes[state.snake_count++];
+  snake.health = static_cast<int16_t>(health);
+  snake.alive = 1;
+  snake.length = 0;
+  for (const auto& part : parts) {
+    snake.body[snake.length++] =
+        battlesnake::SimPoint{static_cast<int8_t>(part.first), static_cast<int8_t>(part.second)};
+  }
+}
+
+void put_food(battlesnake::SimState& state, int x, int y) {
+  battlesnake::sim_set_bit(state.food, y * state.width + x, true);
+}
+
+std::string move_name(int direction) {
+  return battlesnake::kDirections[static_cast<std::size_t>(direction)].name;
+}
+
+}  // namespace
+
+int main() {
+  {
+    auto state = board(11, 11);
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 20);
+    put_food(state, 8, 5);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "hungry snake steps toward food, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    add_snake(state, {{0, 0}, {1, 0}, {2, 0}}, 90);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "up", "corner snake takes the only surviving move, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
+    add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "left", "avoids the square a longer snake can enter, got " + move_name(move));
+  }
+
+  if (g_failures != 0) {
+    std::cerr << g_failures << " failure(s)" << std::endl;
+    return 1;
+  }
+  std::cout << "minimax tests passed" << std::endl;
+  return 0;
+}
