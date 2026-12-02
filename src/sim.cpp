@@ -41,6 +41,9 @@ bool load_sim(const GameState& game, SimState& out) {
   out.width = static_cast<int8_t>(game.width);
   out.height = static_cast<int8_t>(game.height);
   out.turn = static_cast<int16_t>(game.turn < 0 ? 0 : game.turn);
+  out.hazard_damage = static_cast<int16_t>(game.hazard_damage < 0 ? 0 : game.hazard_damage);
+  out.wrapped = (game.ruleset == "wrapped") ? 1 : 0;
+  out.constrictor = (game.ruleset == "constrictor") ? 1 : 0;
 
   mark_points(out.food, game.width, game.height, game.food);
   mark_points(out.hazard, game.width, game.height, game.hazards);
@@ -122,15 +125,31 @@ void step(SimState& state, const int* moves) {
 
     int direction = moves[i];
     if (direction < 0 || direction > 3) direction = 0;
-    const int nx = static_cast<int>(snake.body[0].x) + kDx[direction];
-    const int ny = static_cast<int>(snake.body[0].y) + kDy[direction];
-
-    // The tail always drops. Eating adds the growth later, on the new tail.
-    if (snake.length > 1) {
-      std::memmove(snake.body + 1, snake.body, sizeof(SimPoint) * static_cast<std::size_t>(snake.length - 1));
+    int nx = static_cast<int>(snake.body[0].x) + kDx[direction];
+    int ny = static_cast<int>(snake.body[0].y) + kDy[direction];
+    if (state.wrapped != 0) {
+      if (nx < 0) nx += state.width;
+      else if (nx >= state.width) nx -= state.width;
+      if (ny < 0) ny += state.height;
+      else if (ny >= state.height) ny -= state.height;
     }
-    snake.body[0] = SimPoint{static_cast<int8_t>(nx), static_cast<int8_t>(ny)};
-    snake.health = static_cast<int16_t>(snake.health - 1);
+
+    // In constrictor, snakes grow every turn and do not lose health.
+    // Otherwise the tail always drops; eating adds growth later on the new tail.
+    if (state.constrictor != 0) {
+      const int shift = snake.length < kMaxCells ? snake.length : (kMaxCells - 1);
+      if (shift > 0) {
+        std::memmove(snake.body + 1, snake.body, sizeof(SimPoint) * static_cast<std::size_t>(shift));
+      }
+      if (snake.length < kMaxCells) ++snake.length;
+      snake.body[0] = SimPoint{static_cast<int8_t>(nx), static_cast<int8_t>(ny)};
+    } else {
+      if (snake.length > 1) {
+        std::memmove(snake.body + 1, snake.body, sizeof(SimPoint) * static_cast<std::size_t>(snake.length - 1));
+      }
+      snake.body[0] = SimPoint{static_cast<int8_t>(nx), static_cast<int8_t>(ny)};
+      snake.health = static_cast<int16_t>(snake.health - 1);
+    }
 
     // Food on a hazard square cancels the hazard damage.
     if (nx >= 0 && ny >= 0 && nx < state.width && ny < state.height && sim_has_hazard(state, nx, ny) &&

@@ -137,6 +137,81 @@ int main() {
 
   {
     auto state = board(11, 11);
+    state.hazard_damage = 14;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
+    battlesnake::sim_set_bit(state.hazard, 6 * state.width + 5, true);  // up (5,6) is hazard
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) != "up", "royale avoids stepping into a hazard cell, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.wrapped = 1;
+    add_snake(state, {{0, 5}, {1, 5}, {2, 5}}, 20);
+    put_food(state, 10, 5);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "left", "wrapped snake crosses the left edge to eat food, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.constrictor = 1;
+    // Tail at (4,5) does NOT vacate in constrictor, so stepping left into (4,5) is fatal.
+    add_snake(state, {{5, 5}, {5, 4}, {4, 4}, {4, 5}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) != "left", "constrictor does not step into its own tail, got " + move_name(move));
+  }
+
+  {
+    const auto solo = battlesnake::solo_weights();
+    const auto duel = battlesnake::duel_weights();
+    expect(solo.wall_penalty == 0, "solo weights disable wall penalty");
+    expect(duel.voronoi > battlesnake::EvalWeights{}.voronoi, "duel weights emphasize territory");
+    expect(duel.length_diff > battlesnake::EvalWeights{}.length_diff, "duel weights emphasize length advantage");
+  }
+
+  for (const int dim : {7, 11, 19}) {
+    battlesnake::Snake me;
+    me.id = "me";
+    me.health = 90;
+    me.length = 3;
+    me.body.push_back({dim / 2, dim / 2});
+    me.body.push_back({dim / 2, dim / 2 - 1});
+    me.body.push_back({dim / 2, dim / 2 - 2});
+    battlesnake::GameState game;
+    game.width = dim;
+    game.height = dim;
+    game.timeout_ms = 5;
+    game.you = me;
+    game.snakes.push_back(me);
+    const battlesnake::MoveChoice choice = battlesnake::select_move(game);
+    expect(choice.depth >= 1, "board size " + std::to_string(dim) + " finishes a search");
+  }
+
+  // Edge case: turn-0 stacked body with empty hazards finishes search and picks a valid move.
+  {
+    battlesnake::Snake me;
+    me.id = "me";
+    me.health = 100;
+    me.length = 3;
+    me.body.push_back({5, 5});
+    me.body.push_back({5, 5});
+    me.body.push_back({5, 5});
+    battlesnake::GameState game;
+    game.width = 11;
+    game.height = 11;
+    game.turn = 0;
+    game.timeout_ms = 5;
+    game.you = me;
+    game.snakes.push_back(me);
+    const battlesnake::MoveChoice choice = battlesnake::select_move(game);
+    expect(choice.depth >= 1, "turn-0 stacked body finishes a search");
+    expect(choice.move == "up" || choice.move == "down" || choice.move == "left" || choice.move == "right",
+           "turn-0 stacked body returns a valid direction, got " + choice.move);
+  }
+
+  {
+    auto state = board(11, 11);
     state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);

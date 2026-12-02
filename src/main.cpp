@@ -5,6 +5,8 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -39,6 +41,30 @@ void log_event(const char* event, const std::string& body) {
   const std::string id = state["game"].value("id", "?");
   const int turn = state.value("turn", 0);
   std::cout << event << " game=" << id << " turn=" << turn << std::endl;
+}
+
+std::string safe_filename(const std::string& raw) {
+  std::string out;
+  out.reserve(raw.size());
+  for (char c : raw) {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_') {
+      out.push_back(c);
+    }
+  }
+  return out.empty() ? "unknown" : out;
+}
+
+void log_move_state(const nlohmann::json& request) {
+  std::string game_id = "unknown";
+  if (request.contains("game") && request["game"].is_object()) {
+    game_id = safe_filename(request["game"].value("id", std::string{"unknown"}));
+  }
+  const char* env_dir = std::getenv("LOG_DIR");
+  const std::filesystem::path dir = (env_dir != nullptr && env_dir[0] != '\0') ? env_dir : "logs";
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  std::ofstream out(dir / (game_id + ".jsonl"), std::ios::app);
+  if (out) out << request.dump() << '\n';
 }
 
 int port_from(int argc, char** argv) {
@@ -77,6 +103,7 @@ int main(int argc, char** argv) {
     int depth = 0;
     try {
       const auto request = nlohmann::json::parse(req.body);
+      log_move_state(request);
       const battlesnake::GameState state = battlesnake::parse_state(request);
       parsed = true;
       turn = state.turn;

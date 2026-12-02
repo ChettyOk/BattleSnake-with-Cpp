@@ -45,7 +45,15 @@ GameState parse_state(const nlohmann::json& request) {
 
   state.turn = request.value("turn", 0);
   if (request.contains("game") && request["game"].is_object()) {
-    state.timeout_ms = request["game"].value("timeout", 0);
+    const auto& game = request["game"];
+    state.timeout_ms = game.value("timeout", 0);
+    if (game.contains("ruleset") && game["ruleset"].is_object()) {
+      const auto& ruleset = game["ruleset"];
+      state.ruleset = ruleset.value("name", std::string{});
+      if (ruleset.contains("settings") && ruleset["settings"].is_object()) {
+        state.hazard_damage = ruleset["settings"].value("hazardDamagePerTurn", 0);
+      }
+    }
   }
   if (request.contains("you") && request["you"].is_object()) state.you = snake_from(request["you"]);
   if (!request.contains("board") || !request["board"].is_object()) return state;
@@ -67,6 +75,20 @@ int search_budget_ms(int timeout_ms) {
   const int half = timeout_ms / 2;
   if (budget < half) budget = half;
   if (budget > 300) budget = 300;
+  if (budget < 1) budget = 1;
+  return budget;
+}
+
+int search_budget_ms(int timeout_ms, int width, int height) {
+  int budget = search_budget_ms(timeout_ms);
+  const int cells = width * height;
+  if (cells > 0 && cells <= 64) {
+    // Small boards (e.g. 7x7) search fast; save extra headroom.
+    budget = (budget * 75) / 100;
+  } else if (cells > 144) {
+    // Large boards (e.g. 19x19) have heavier JSON and BFS; leave extra margin.
+    budget = (budget * 85) / 100;
+  }
   if (budget < 1) budget = 1;
   return budget;
 }

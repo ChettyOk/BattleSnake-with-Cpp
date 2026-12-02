@@ -61,13 +61,15 @@ int nearest_food(const SimState& state) {
     const int so_far = dist[y * width + x];
     ++read;
     for (int direction = 0; direction < 4; ++direction) {
-      const int nx = x + kDx[direction];
-      const int ny = y + kDy[direction];
-      if (nx < 0 || ny < 0 || nx >= width || ny >= state.height) continue;
+      int nx = 0;
+      int ny = 0;
+      if (!sim_step_point(state, x, y, direction, nx, ny)) continue;
       const int index = ny * width + nx;
       if (blocked[index] != 0 || dist[index] != -1) continue;
       const int next = so_far + 1;
       if (sim_bit(state.food, index)) return next;
+      // Avoid routing through lethal hazards when searching for food.
+      if (state.hazard_damage > 0 && sim_bit(state.hazard, index) && me.health <= state.hazard_damage + next) continue;
       dist[index] = static_cast<int16_t>(next);
       qx[qn] = nx;
       qy[qn] = ny;
@@ -123,9 +125,9 @@ int voronoi_territory(const SimState& state) {
       const int next = dist[y * width + x] + 1;
       ++read;
       for (int direction = 0; direction < 4; ++direction) {
-        const int nx = x + kDx[direction];
-        const int ny = y + kDy[direction];
-        if (nx < 0 || ny < 0 || nx >= width || ny >= state.height) continue;
+        int nx = 0;
+        int ny = 0;
+        if (!sim_step_point(state, x, y, direction, nx, ny)) continue;
         const int index = ny * width + nx;
         if (blocked[index] != 0 || dist[index] != -1) continue;
         dist[index] = static_cast<int16_t>(next);
@@ -162,6 +164,20 @@ int evaluate(const SimState& state, const EvalWeights& weights) {
   if (!me.alive) return kLossScore + state.turn;
   if (won_game(state)) return kWinScore - state.turn;
 
+  if (state.constrictor != 0) {
+    // No food and snakes keep growing: Voronoi space is everything.
+    int score = voronoi_territory(state) * weights.voronoi * 4;
+    if (state.wrapped == 0 && me.length > 0) {
+      const int hx = me.body[0].x;
+      const int hy = me.body[0].y;
+      const bool on_x_wall = hx <= 0 || hx >= state.width - 1;
+      const bool on_y_wall = hy <= 0 || hy >= state.height - 1;
+      if (on_x_wall && on_y_wall) score -= weights.corner_penalty;
+      else if (on_x_wall || on_y_wall) score -= weights.wall_penalty;
+    }
+    return score;
+  }
+
   int best_other = 0;
   for (int i = 0; i < state.snake_count; ++i) {
     if (i == state.you || !state.snakes[i].alive) continue;
@@ -171,6 +187,9 @@ int evaluate(const SimState& state, const EvalWeights& weights) {
   const int length_diff = static_cast<int>(me.length) - best_other;
   const int health_term = weights.health_div > 0 ? static_cast<int>(me.health) / weights.health_div : 0;
   int score = length_diff * weights.length_diff + health_term;
+  if (state.hazard_damage > 0 && me.length > 0 && sim_has_hazard(state, me.body[0].x, me.body[0].y)) {
+    score -= weights.hazard_penalty;
+  }
   score += voronoi_territory(state) * weights.voronoi;
   if (state.turn < weights.early_game_turn && me.length > 0) {
     const int cx = state.width / 2;
@@ -178,7 +197,7 @@ int evaluate(const SimState& state, const EvalWeights& weights) {
     const int center_dist = std::abs(static_cast<int>(me.body[0].x) - cx) + std::abs(static_cast<int>(me.body[0].y) - cy);
     score += (cx + cy - center_dist) * weights.center_bonus;
   }
-  if (me.length > 0) {
+  if (state.wrapped == 0 && me.length > 0) {
     const int hx = me.body[0].x;
     const int hy = me.body[0].y;
     bool opponent_close = false;
@@ -237,7 +256,8 @@ struct Scored {
 };
 
 // Segments that are still occupied after this snake moves. A normal tail drops.
-int segments_that_remain(const SimSnake& snake) {
+int segments_that_remain(const SimState& state, const SimSnake& snake) {
+  if (state.constrictor != 0) return snake.length;
   if (snake.length <= 1) return 0;
   if (snake.body[snake.length - 1] == snake.body[snake.length - 2]) return snake.length;
   return snake.length - 1;
@@ -245,9 +265,10 @@ int segments_that_remain(const SimSnake& snake) {
 
 // Starvation and walls are removed before body collision, so they do not block anyone.
 bool dies_before_collision(const SimState& state, const SimSnake& snake, int direction) {
-  const int x = static_cast<int>(snake.body[0].x) + kDx[direction];
-  const int y = static_cast<int>(snake.body[0].y) + kDy[direction];
-  if (x < 0 || y < 0 || x >= state.width || y >= state.height) return true;
+  int x = 0;
+  int y = 0;
+  if (!sim_step_point(state, snake.body[0].x, snake.body[0].y, direction, x, y)) return true;
+  if (state.constrictor != 0) return false;
   if (sim_has_food(state, x, y)) return false;
   int health = static_cast<int>(snake.health) - 1;
   if (sim_has_hazard(state, x, y)) health -= state.hazard_damage;
@@ -266,7 +287,7 @@ bool can_die_before_collision(const SimState& state, int index) {
 bool covers_after_move(const SimState& state, int index, int direction, int x, int y) {
   if (dies_before_collision(state, state.snakes[index], direction)) return false;
   const SimSnake& snake = state.snakes[index];
-  const int kept = segments_that_remain(snake);
+  const int kept = segments_that_remain(state, snake);
   for (int part = 0; part < kept; ++part) {
     if (snake.body[part].x == x && snake.body[part].y == y) return true;
   }
@@ -277,11 +298,12 @@ bool covers_after_move(const SimState& state, int index, int direction, int x, i
 bool obvious_suicide(const SimState& state, int index, int direction, const int* chosen, int cursor) {
   const SimSnake& snake = state.snakes[index];
   if (snake.length <= 0) return true;
-  const int x = static_cast<int>(snake.body[0].x) + kDx[direction];
-  const int y = static_cast<int>(snake.body[0].y) + kDy[direction];
+  int x = 0;
+  int y = 0;
+  if (!sim_step_point(state, snake.body[0].x, snake.body[0].y, direction, x, y)) return true;
   if (dies_before_collision(state, snake, direction)) return true;
 
-  const int own_kept = segments_that_remain(snake);
+  const int own_kept = segments_that_remain(state, snake);
   for (int part = 0; part < own_kept; ++part) {
     if (snake.body[part].x == x && snake.body[part].y == y) return true;
   }
@@ -294,7 +316,7 @@ bool obvious_suicide(const SimState& state, int index, int direction, const int*
     }
     if (can_die_before_collision(state, other)) continue;
     const SimSnake& them = state.snakes[other];
-    const int kept = segments_that_remain(them);
+    const int kept = segments_that_remain(state, them);
     for (int part = 0; part < kept; ++part) {
       if (them.body[part].x == x && them.body[part].y == y) return true;
     }
@@ -389,6 +411,25 @@ bool search_depth(const SimState& state, int depth, SearchLimit* limit, int pref
 
 }  // namespace
 
+EvalWeights solo_weights() {
+  EvalWeights w;
+  w.voronoi = 4;
+  w.hunger_food_weight = 25;
+  w.center_bonus = 1;
+  w.wall_penalty = 0;
+  w.corner_penalty = 0;
+  return w;
+}
+
+EvalWeights duel_weights() {
+  EvalWeights w;
+  w.length_diff = 28;
+  w.voronoi = 5;
+  w.wall_penalty = 18;
+  w.corner_penalty = 40;
+  return w;
+}
+
 int minimax_move(const SimState& state, int depth, const EvalWeights& weights) {
   if (depth < 1 || state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return 0;
 
@@ -404,10 +445,16 @@ Deepening iterative_deepening(const SimState& state, int budget_ms, const EvalWe
   if (budget_ms < 1) budget_ms = 1;
   if (budget_ms > 300) budget_ms = 300;
 
+  int alive_snakes = 0;
+  for (int i = 0; i < state.snake_count; ++i) {
+    if (state.snakes[i].alive) ++alive_snakes;
+  }
+  const int max_depth = (alive_snakes <= 2) ? 20 : 16;
+
   SearchLimit limit;
   limit.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
   int preferred = -1;
-  for (int depth = 1; depth <= 16; ++depth) {
+  for (int depth = 1; depth <= max_depth; ++depth) {
     if (depth > 1 && std::chrono::steady_clock::now() >= limit.deadline) break;
     int move = 0;
     if (!search_depth(state, depth, &limit, preferred, weights, move)) break;
@@ -418,6 +465,22 @@ Deepening iterative_deepening(const SimState& state, int budget_ms, const EvalWe
   return result;
 }
 
+MoveChoice select_move(const GameState& game) {
+  SimState sim;
+  if (!load_sim(game, sim)) {
+    MoveChoice choice;
+    choice.move = choose_move(game);
+    return choice;
+  }
+  int alive_snakes = 0;
+  for (int i = 0; i < sim.snake_count; ++i) {
+    if (sim.snakes[i].alive) ++alive_snakes;
+  }
+  const EvalWeights weights =
+      (alive_snakes <= 1) ? solo_weights() : (alive_snakes == 2 ? duel_weights() : EvalWeights{});
+  return select_move(game, weights);
+}
+
 MoveChoice select_move(const GameState& game, const EvalWeights& weights) {
   MoveChoice choice;
   choice.move = choose_move(game);
@@ -425,12 +488,25 @@ MoveChoice select_move(const GameState& game, const EvalWeights& weights) {
   SimState sim;
   if (!load_sim(game, sim)) return choice;
 
-  const Deepening searched = iterative_deepening(sim, search_budget_ms(game.timeout_ms), weights);
+  const Deepening searched =
+      iterative_deepening(sim, search_budget_ms(game.timeout_ms, game.width, game.height), weights);
   if (searched.depth < 1 || searched.move < 0 || searched.move > 3) return choice;
 
   choice.move = kDirections[static_cast<std::size_t>(searched.move)].name;
   choice.depth = searched.depth;
   return choice;
+}
+
+std::array<int, 4> score_moves(const SimState& state, int depth, const EvalWeights& weights) {
+  std::array<int, 4> scores = {-kInf, -kInf, -kInf, -kInf};
+  if (depth < 1 || state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return scores;
+  for (int direction = 0; direction < 4; ++direction) {
+    int chosen[kMaxSnakes] = {};
+    chosen[state.you] = direction;
+    const Scored reply = minimize(state, chosen, 0, depth, nullptr, -kInf, kInf, weights);
+    scores[static_cast<std::size_t>(direction)] = reply.score;
+  }
+  return scores;
 }
 
 }  // namespace battlesnake

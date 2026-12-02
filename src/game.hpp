@@ -34,6 +34,8 @@ struct GameState {
   Snake you;
   int turn = 0;
   int timeout_ms = 0;
+  int hazard_damage = 0;
+  std::string ruleset;
 };
 
 // Build one GameState from a /start, /move, or /end request body.
@@ -42,6 +44,7 @@ GameState parse_state(const nlohmann::json& request);
 // How long a search may run. A missing or zero timeout counts as 500ms.
 // Leave 200ms to answer, keep at least half the timeout, and never search past 300ms.
 int search_budget_ms(int timeout_ms);
+int search_budget_ms(int timeout_ms, int width, int height);
 
 // Flat board. A square holds one value, and a body covers food or a hazard.
 inline constexpr int kEmpty = 0;
