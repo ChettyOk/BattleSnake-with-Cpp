@@ -82,6 +82,16 @@ int main() {
   {
     auto state = board(11, 11);
     state.you = 0;
+    add_snake(state, {{5, 5}, {5, 6}, {5, 7}}, 90);
+    add_snake(state, {{5, 9}, {5, 10}, {4, 10}}, 90);
+    put_food(state, 6, 5);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "eats adjacent food to gain a length advantage, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
     const int move = battlesnake::minimax_move(state, 1);

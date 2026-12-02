@@ -168,7 +168,8 @@ int evaluate(const SimState& state) {
     best_other = std::max(best_other, static_cast<int>(state.snakes[i].length));
   }
 
-  int score = static_cast<int>(me.length) * 10 + static_cast<int>(me.health) / 5 - best_other * 8;
+  const int length_diff = static_cast<int>(me.length) - best_other;
+  int score = length_diff * 12 + static_cast<int>(me.health) / 5;
   score += voronoi_territory(state) * 3;
   if (me.health < kHungerHealth) {
     const int food_dist = nearest_food(state);
