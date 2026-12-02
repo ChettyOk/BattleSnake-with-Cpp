@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 
 namespace battlesnake {
@@ -12,6 +13,7 @@ namespace {
 
 constexpr int kInf = 1000000000;
 constexpr int kHungerHealth = 40;
+constexpr int kEarlyGameTurn = 30;
 constexpr int kWinScore = 1000000;
 constexpr int kLossScore = -1000000;
 
@@ -171,6 +173,12 @@ int evaluate(const SimState& state) {
   const int length_diff = static_cast<int>(me.length) - best_other;
   int score = length_diff * 12 + static_cast<int>(me.health) / 5;
   score += voronoi_territory(state) * 3;
+  if (state.turn < kEarlyGameTurn && me.length > 0) {
+    const int cx = state.width / 2;
+    const int cy = state.height / 2;
+    const int center_dist = std::abs(static_cast<int>(me.body[0].x) - cx) + std::abs(static_cast<int>(me.body[0].y) - cy);
+    score += (cx + cy - center_dist) * 2;
+  }
   const int hunger = std::max(0, 100 - static_cast<int>(me.health));
   if (hunger > 0) {
     const int food_dist = nearest_food(state);
