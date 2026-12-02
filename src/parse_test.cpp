@@ -72,7 +72,7 @@ int main() {
       "hazards": [],
       "snakes": [{
         "id": "me",
-        "health": 40,
+        "health": 30,
         "body": [{"x": 5, "y": 5}, {"x": 5, "y": 4}, {"x": 5, "y": 3}],
         "head": {"x": 5, "y": 5},
         "length": 3
@@ -80,13 +80,20 @@ int main() {
     },
     "you": {
       "id": "me",
-      "health": 40,
+      "health": 30,
       "body": [{"x": 5, "y": 5}, {"x": 5, "y": 4}, {"x": 5, "y": 3}],
       "head": {"x": 5, "y": 5},
       "length": 3
     }
   })");
-  expect(battlesnake::choose_move(battlesnake::parse_state(hungry)) == "right", "food choice still uses the parsed state");
+  expect(battlesnake::choose_move(battlesnake::parse_state(hungry)) == "right", "a hungry snake follows the food path");
+
+  battlesnake::GameState fed = battlesnake::parse_state(hungry);
+  fed.you.health = 40;
+  for (auto& snake : fed.snakes) {
+    if (snake.id == fed.you.id) snake.health = 40;
+  }
+  expect(battlesnake::choose_move(fed) == "up", "at 40 health the snake does not chase food");
 
   const battlesnake::GameState empty = battlesnake::parse_state(nlohmann::json::object());
   expect(empty.turn == 0 && empty.you.body.empty() && empty.snakes.empty(), "missing body");
@@ -130,13 +137,23 @@ int main() {
   expect(!battlesnake::is_occupied(grid, battlesnake::Point{4, 4}), "empty is not occupied");
   expect(!battlesnake::is_occupied(grid, battlesnake::Point{-1, 0}), "a wall is not occupied");
 
-  // Left is our tail, and it leaves next turn. Up is the neck and down is a wall.
+  // Left is a one-cell tail in the corner. Right opens onto the rest of the board.
   battlesnake::GameState tail;
   tail.width = 11;
   tail.height = 11;
   tail.you.body = {{1, 0}, {1, 1}, {0, 1}, {0, 0}};
   tail.snakes.push_back(tail.you);
-  expect(battlesnake::choose_move(tail) == "left", "moves into a tail that will leave");
+  expect(battlesnake::choose_move(tail) == "right", "prefers open space over a one-cell tail square");
+
+  // Up is that tail, and it is the only square that is not a wall or the neck.
+  battlesnake::GameState tail_only;
+  tail_only.width = 11;
+  tail_only.height = 11;
+  tail_only.you.body = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+  tail_only.snakes.push_back(tail_only.you);
+  tail_only.snakes.push_back(battlesnake::Snake{});
+  tail_only.snakes.back().body = {{0, 2}};
+  expect(battlesnake::choose_move(tail_only) == "up", "follows a tail when every other move dies");
 
   // The same shape, but the duplicated tail means this snake just ate.
   battlesnake::GameState ate;
@@ -182,10 +199,125 @@ int main() {
   trapped.snakes.back().body = {{6, 10}, {6, 9}};
   expect(battlesnake::choose_move(trapped) == "down", "least-bad move hits a body instead of the wall above");
 
+  // Food is up, and an equal-length head sits one square past that. Left is safe.
+  battlesnake::GameState duel;
+  duel.width = 11;
+  duel.height = 11;
+  duel.food = {battlesnake::Point{5, 9}};
+  duel.you.length = 3;
+  duel.you.body = {{5, 5}, {5, 4}, {5, 3}};
+  duel.snakes.push_back(duel.you);
+  duel.snakes.push_back(battlesnake::Snake{});
+  duel.snakes.back().id = "equal";
+  duel.snakes.back().length = 3;
+  duel.snakes.back().body = {{5, 7}, {6, 7}, {7, 7}};
+  expect(battlesnake::choose_move(duel) == "left", "avoids a square beside an equal or longer head");
+
+  // The same shape, but the other snake is shorter, so the food square stays available.
+  duel.snakes.back().length = 2;
+  duel.snakes.back().body = {{5, 7}, {6, 7}};
+  expect(battlesnake::choose_move(duel) == "up", "still takes food beside a shorter head");
+
+  // No food nearby. Up would win a tie, but right is beside a shorter head.
+  battlesnake::GameState hunt;
+  hunt.width = 11;
+  hunt.height = 11;
+  hunt.you.length = 4;
+  hunt.you.body = {{5, 5}, {5, 4}, {5, 3}, {5, 2}};
+  hunt.snakes.push_back(hunt.you);
+  hunt.snakes.push_back(battlesnake::Snake{});
+  hunt.snakes.back().id = "short";
+  hunt.snakes.back().length = 2;
+  hunt.snakes.back().body = {{7, 5}, {8, 5}};
+  expect(battlesnake::choose_move(hunt) == "right", "prefers a square where a shorter snake loses");
+
+  // Up is the only safe square, even though a longer head can reach it.
+  battlesnake::GameState forced;
+  forced.width = 11;
+  forced.height = 11;
+  forced.you.length = 3;
+  forced.you.body = {{0, 0}, {1, 0}, {2, 0}};
+  forced.snakes.push_back(forced.you);
+  forced.snakes.push_back(battlesnake::Snake{});
+  forced.snakes.back().id = "longer";
+  forced.snakes.back().length = 4;
+  forced.snakes.back().body = {{0, 2}, {1, 2}, {2, 2}, {3, 2}};
+  expect(battlesnake::choose_move(forced) == "up", "takes the head-to-head when every other move dies");
+
+  // Food is one cell up, but that cell is sealed. The rest of the board is open.
+  battlesnake::GameState pocket;
+  pocket.width = 11;
+  pocket.height = 11;
+  pocket.food = {battlesnake::Point{5, 6}};
+  pocket.you.length = 4;
+  pocket.you.body = {{5, 5}, {5, 4}, {5, 3}, {5, 2}};
+  pocket.snakes.push_back(pocket.you);
+  for (const battlesnake::Point block : {battlesnake::Point{5, 7}, battlesnake::Point{4, 6}, battlesnake::Point{6, 6}}) {
+    pocket.snakes.push_back(battlesnake::Snake{});
+    pocket.snakes.back().length = 1;
+    pocket.snakes.back().body = {block};
+  }
+  expect(battlesnake::choose_move(pocket) == "left", "rejects a pocket smaller than the body");
+
+  // The sealed cell is the only square that is not a wall or a neck.
+  battlesnake::GameState only_pocket;
+  only_pocket.width = 11;
+  only_pocket.height = 11;
+  only_pocket.you.length = 4;
+  only_pocket.you.body = {{0, 0}, {1, 0}, {2, 0}, {3, 0}};
+  only_pocket.snakes.push_back(only_pocket.you);
+  for (const battlesnake::Point block : {battlesnake::Point{0, 2}, battlesnake::Point{1, 1}}) {
+    only_pocket.snakes.push_back(battlesnake::Snake{});
+    only_pocket.snakes.back().length = 1;
+    only_pocket.snakes.back().body = {block};
+  }
+  expect(battlesnake::choose_move(only_pocket) == "up", "enters a small pocket when every other move dies");
+
+  // Our own body blocks the cell above the head. Right is a shorter path to the food than down.
+  battlesnake::GameState around;
+  around.width = 11;
+  around.height = 11;
+  around.food = {battlesnake::Point{5, 9}};
+  around.you.length = 5;
+  around.you.body = {{5, 5}, {4, 5}, {4, 6}, {5, 6}, {5, 7}};
+  around.snakes.push_back(around.you);
+  expect(battlesnake::choose_move(around) == "right", "follows the shortest path around its body");
+
+  // The opponent is one step from the food, so stepping toward it does not help.
+  battlesnake::GameState late;
+  late.width = 11;
+  late.height = 11;
+  late.food = {battlesnake::Point{8, 5}};
+  late.you.length = 3;
+  late.you.body = {{5, 5}, {5, 4}, {5, 3}};
+  late.snakes.push_back(late.you);
+  late.snakes.push_back(battlesnake::Snake{});
+  late.snakes.back().id = "closer";
+  late.snakes.back().length = 1;
+  late.snakes.back().body = {{8, 6}};
+  expect(battlesnake::choose_move(late) == "up", "leaves food an opponent reaches first");
+
+  // Left is our tail and opens nowhere. Right is a bigger dead end, still shorter than the body.
+  battlesnake::GameState chase;
+  chase.width = 11;
+  chase.height = 11;
+  chase.you.health = 100;
+  chase.you.length = 6;
+  chase.you.body = {{2, 0}, {2, 1}, {2, 2}, {1, 2}, {1, 1}, {1, 0}};
+  chase.snakes.push_back(chase.you);
+  for (const battlesnake::Point block :
+       {battlesnake::Point{0, 0}, battlesnake::Point{3, 1}, battlesnake::Point{4, 1}, battlesnake::Point{5, 1},
+        battlesnake::Point{6, 0}}) {
+    chase.snakes.push_back(battlesnake::Snake{});
+    chase.snakes.back().length = 1;
+    chase.snakes.back().body = {block};
+  }
+  expect(battlesnake::choose_move(chase) == "left", "follows its own tail when every other path is a dead end");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "parse, grid, filter, tail, and fallback tests passed" << std::endl;
+  std::cout << "scored move picker tests passed" << std::endl;
   return 0;
 }
