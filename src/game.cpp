@@ -44,6 +44,9 @@ GameState parse_state(const nlohmann::json& request) {
   if (!request.is_object()) return state;
 
   state.turn = request.value("turn", 0);
+  if (request.contains("game") && request["game"].is_object()) {
+    state.timeout_ms = request["game"].value("timeout", 0);
+  }
   if (request.contains("you") && request["you"].is_object()) state.you = snake_from(request["you"]);
   if (!request.contains("board") || !request["board"].is_object()) return state;
 
@@ -56,6 +59,16 @@ GameState parse_state(const nlohmann::json& request) {
     for (const auto& snake : board["snakes"]) state.snakes.push_back(snake_from(snake));
   }
   return state;
+}
+
+int search_budget_ms(int timeout_ms) {
+  if (timeout_ms <= 0) timeout_ms = 500;
+  int budget = timeout_ms - 200;
+  const int half = timeout_ms / 2;
+  if (budget < half) budget = half;
+  if (budget > 300) budget = 300;
+  if (budget < 1) budget = 1;
+  return budget;
 }
 
 namespace {
