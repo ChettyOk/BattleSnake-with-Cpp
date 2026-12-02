@@ -73,6 +73,15 @@ int main() {
   {
     auto state = board(11, 11);
     state.you = 0;
+    add_snake(state, {{1, 5}, {1, 4}, {1, 3}}, 100);
+    add_snake(state, {{9, 5}, {9, 4}, {9, 3}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "steps toward open territory instead of the wall, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
     const int move = battlesnake::minimax_move(state, 1);

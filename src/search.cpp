@@ -77,6 +77,85 @@ int nearest_food(const SimState& state) {
   return -1;
 }
 
+// Cells we reach strictly before any opponent, minus cells an opponent reaches strictly first.
+int voronoi_territory(const SimState& state) {
+  const SimSnake& me = state.snakes[state.you];
+  if (me.length <= 0) return 0;
+  const int width = state.width;
+  const int cells = width * state.height;
+
+  uint8_t blocked[kMaxCells];
+  std::memset(blocked, 0, static_cast<std::size_t>(cells));
+  for (int i = 0; i < state.snake_count; ++i) {
+    const SimSnake& snake = state.snakes[i];
+    if (!snake.alive) continue;
+    for (int part = 0; part < snake.length; ++part) {
+      const int x = snake.body[part].x;
+      const int y = snake.body[part].y;
+      if (x < 0 || y < 0 || x >= width || y >= state.height) continue;
+      blocked[y * width + x] = 1;
+    }
+  }
+
+  auto bfs_from = [&](int16_t* dist, bool own) {
+    std::memset(dist, 0xFF, sizeof(int16_t) * static_cast<std::size_t>(cells));
+    int qx[kMaxCells];
+    int qy[kMaxCells];
+    int qn = 0;
+    for (int i = 0; i < state.snake_count; ++i) {
+      if ((i == state.you) != own) continue;
+      const SimSnake& snake = state.snakes[i];
+      if (!snake.alive || snake.length <= 0) continue;
+      const int hx = snake.body[0].x;
+      const int hy = snake.body[0].y;
+      if (hx < 0 || hy < 0 || hx >= width || hy >= state.height) continue;
+      const int index = hy * width + hx;
+      if (dist[index] == 0) continue;
+      dist[index] = 0;
+      qx[qn] = hx;
+      qy[qn] = hy;
+      ++qn;
+    }
+    int read = 0;
+    while (read < qn) {
+      const int x = qx[read];
+      const int y = qy[read];
+      const int next = dist[y * width + x] + 1;
+      ++read;
+      for (int direction = 0; direction < 4; ++direction) {
+        const int nx = x + kDx[direction];
+        const int ny = y + kDy[direction];
+        if (nx < 0 || ny < 0 || nx >= width || ny >= state.height) continue;
+        const int index = ny * width + nx;
+        if (blocked[index] != 0 || dist[index] != -1) continue;
+        dist[index] = static_cast<int16_t>(next);
+        qx[qn] = nx;
+        qy[qn] = ny;
+        ++qn;
+      }
+    }
+  };
+
+  int16_t my_dist[kMaxCells];
+  int16_t opp_dist[kMaxCells];
+  bfs_from(my_dist, true);
+  bfs_from(opp_dist, false);
+
+  int mine = 0;
+  int theirs = 0;
+  for (int i = 0; i < cells; ++i) {
+    if (blocked[i] != 0) continue;
+    const int d_me = my_dist[i];
+    const int d_opp = opp_dist[i];
+    if (d_me >= 0 && (d_opp < 0 || d_me < d_opp)) {
+      ++mine;
+    } else if (d_opp >= 0 && (d_me < 0 || d_opp < d_me)) {
+      ++theirs;
+    }
+  }
+  return mine - theirs;
+}
+
 int evaluate(const SimState& state) {
   const SimSnake& me = state.snakes[state.you];
   // Later losses hurt less, and earlier wins score higher. Neither can overlap a living game.
@@ -90,6 +169,7 @@ int evaluate(const SimState& state) {
   }
 
   int score = static_cast<int>(me.length) * 10 + static_cast<int>(me.health) / 5 - best_other * 8;
+  score += voronoi_territory(state) * 3;
   if (me.health < kHungerHealth) {
     const int food_dist = nearest_food(state);
     score -= food_dist < 0 ? 300 : food_dist * 15;
