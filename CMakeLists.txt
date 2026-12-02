@@ -57,6 +57,14 @@ add_executable(search_test
   src/search.cpp
 )
 
+add_executable(tune
+  src/tune.cpp
+  src/game.cpp
+  src/snake.cpp
+  src/sim.cpp
+  src/search.cpp
+)
+
 target_include_directories(battlesnake PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/third_party
@@ -70,6 +78,10 @@ target_include_directories(sim_test PRIVATE
   ${CMAKE_SOURCE_DIR}/third_party
 )
 target_include_directories(search_test PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/third_party
+)
+target_include_directories(tune PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/third_party
 )
@@ -87,4 +99,5 @@ else()
   target_compile_options(parse_test PRIVATE -Wall -Wextra -Wpedantic)
   target_compile_options(sim_test PRIVATE -Wall -Wextra -Wpedantic)
   target_compile_options(search_test PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(tune PRIVATE -O2 -Wall -Wextra -Wpedantic)
 endif()

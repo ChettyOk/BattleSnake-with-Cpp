@@ -7,7 +7,7 @@
 namespace battlesnake {
 
 struct EvalWeights {
-  int length_diff = 12;
+  int length_diff = 24;
   int health_div = 5;
   int voronoi = 3;
   int hunger_food_weight = 20;
