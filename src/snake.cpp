@@ -83,6 +83,18 @@ constexpr int kBodyHit = 1;
 constexpr int kWall = 2;
 constexpr int kHungerHealth = 40;
 
+// Lower is better. The gaps keep a safe square ahead of a body, and a body ahead of a wall,
+// no matter how the smaller terms add up.
+constexpr int kWeightHazard = 1;
+constexpr int kWeightFoodStep = 2;
+constexpr int kWeightShorterHead = -2;
+constexpr int kWeightMissedFood = 100;
+constexpr int kWeightTail = 200;
+constexpr int kWeightPocket = 500;
+constexpr int kWeightLongerHead = 1000;
+constexpr int kWeightBody = 10000;
+constexpr int kWeightWall = 20000;
+
 int move_penalty(const GameState& state, const Grid& grid, Point point) {
   if (!is_in_bounds(grid, point)) return kWall;
   if (body_blocks(state, grid, point)) return kBodyHit;
@@ -107,10 +119,10 @@ int head_to_head_adjustment(const GameState& state, Point destination) {
     const Point enemy = snake.body.front();
     const int distance = std::abs(enemy.x - destination.x) + std::abs(enemy.y - destination.y);
     if (distance != 1) continue;
-    if (snake_length(snake) >= mine) return 1000;
+    if (snake_length(snake) >= mine) return kWeightLongerHead;
     can_win = true;
   }
-  return can_win ? -2 : 0;
+  return can_win ? kWeightShorterHead : 0;
 }
 
 int cell_index(const Grid& grid, Point point) { return point.y * grid.width + point.x; }
@@ -187,6 +199,24 @@ int food_race_distance(const GameState& state, const Grid& grid, Point start, co
   return -1;
 }
 
+// One weighted sum for a direction. Death is part of the sum, so a body hit
+// still beats a wall when every move loses.
+int score_move(const GameState& state, const Grid& grid, Point destination,
+               const std::unordered_set<Point, PointHash>& hazards, bool hungry, bool any_food, int race_distance) {
+  if (!is_in_bounds(grid, destination)) return kWeightWall;
+  if (body_blocks(state, grid, destination)) return kWeightBody;
+
+  int score = head_to_head_adjustment(state, destination);
+  if (hazards.count(destination) != 0) score += kWeightHazard;
+
+  const Reach reach = reachable_area(state, grid, destination);
+  const int need = snake_length(state.you);
+  if (reach.cells < need) score += reach.tail ? kWeightTail : kWeightPocket + (need - reach.cells);
+  if (!hungry) score += grid.width * grid.height - reach.cells;
+  if (hungry && any_food) score += race_distance < 0 ? kWeightMissedFood : race_distance * kWeightFoodStep;
+  return score;
+}
+
 }  // namespace
 
 std::string choose_move(const GameState& state) {
@@ -211,34 +241,12 @@ std::string choose_move(const GameState& state) {
   }
 
   const char* best = nullptr;
-  int best_penalty = std::numeric_limits<int>::max();
   int best_score = std::numeric_limits<int>::max();
 
   for (std::size_t i = 0; i < moves.size(); ++i) {
-    const Move& move = moves[i];
-    const int penalty = move_penalty(state, grid, move.destination);
-    // Hungry snakes chase food they can reach first. Otherwise a larger area wins.
-    // Beating a shorter snake is a tie-break. Losing to a longer one outweighs food, but not dying.
-    const int collision = penalty == kSafe ? head_to_head_adjustment(state, move.destination) : 0;
-    int space_penalty = 0;
-    int space_score = 0;
-    if (penalty == kSafe) {
-      const Reach reach = reachable_area(state, grid, move.destination);
-      const int need = snake_length(state.you);
-      // A path to our own tail is safe enough to survive, but worse than real open space.
-      if (reach.cells < need) space_penalty = reach.tail ? 200 : 500 + (need - reach.cells);
-      if (!hungry) space_score = grid.width * grid.height - reach.cells;
-    }
-    int food_score = 0;
-    if (hungry && penalty == kSafe && any_food) food_score = race[i] < 0 ? 100 : race[i] * 2;
-    const int score = penalty == kSafe ? food_score + space_score + (hazards.count(move.destination) != 0 ? 1 : 0) +
-                                             collision + space_penalty
-                                       : 0;
-    const bool better_penalty = penalty < best_penalty;
-    const bool better_safe = penalty == kSafe && penalty == best_penalty && score < best_score;
-    if (best == nullptr || better_penalty || better_safe) {
-      best = move.name;
-      best_penalty = penalty;
+    const int score = score_move(state, grid, moves[i].destination, hazards, hungry, any_food, race[i]);
+    if (best == nullptr || score < best_score) {
+      best = moves[i].name;
       best_score = score;
     }
   }

@@ -318,6 +318,6 @@ int main() {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "head-to-head, flood-fill, food, hunger, and tail-chase tests passed" << std::endl;
+  std::cout << "scored move picker tests passed" << std::endl;
   return 0;
 }
