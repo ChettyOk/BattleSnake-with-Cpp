@@ -130,13 +130,33 @@ int main() {
   expect(!battlesnake::is_occupied(grid, battlesnake::Point{4, 4}), "empty is not occupied");
   expect(!battlesnake::is_occupied(grid, battlesnake::Point{-1, 0}), "a wall is not occupied");
 
-  // Tail is still occupied. Right is the only square that is on the board and empty.
+  // Left is our tail, and it leaves next turn. Up is the neck and down is a wall.
   battlesnake::GameState tail;
   tail.width = 11;
   tail.height = 11;
   tail.you.body = {{1, 0}, {1, 1}, {0, 1}, {0, 0}};
   tail.snakes.push_back(tail.you);
-  expect(battlesnake::choose_move(tail) == "right", "filters its own tail along with the rest of its body");
+  expect(battlesnake::choose_move(tail) == "left", "moves into a tail that will leave");
+
+  // The same shape, but the duplicated tail means this snake just ate.
+  battlesnake::GameState ate;
+  ate.width = 11;
+  ate.height = 11;
+  ate.you.health = 100;
+  ate.you.body = {{1, 0}, {1, 1}, {0, 1}, {0, 0}, {0, 0}};
+  ate.snakes.push_back(ate.you);
+  expect(battlesnake::choose_move(ate) == "right", "a tail stays put on the turn after eating");
+
+  // Our tail would leave, but another snake is still on that square.
+  battlesnake::GameState covered;
+  covered.width = 11;
+  covered.height = 11;
+  covered.you.body = {{1, 0}, {1, 1}, {0, 1}, {0, 0}};
+  covered.snakes.push_back(covered.you);
+  covered.snakes.push_back(battlesnake::Snake{});
+  covered.snakes.back().id = "them";
+  covered.snakes.back().body = {{0, 0}, {0, 1}};
+  expect(battlesnake::choose_move(covered) == "right", "another snake keeps the tail square occupied");
 
   // Food is straight up, but another snake occupies that square.
   battlesnake::GameState neighbor;
@@ -154,6 +174,6 @@ int main() {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "parse, grid, and filter tests passed" << std::endl;
+  std::cout << "parse, grid, filter, and tail tests passed" << std::endl;
   return 0;
 }
