@@ -113,10 +113,27 @@ int main() {
   expect(stacked.at(2, 2) == battlesnake::kFood, "open food");
   expect(stacked.at(0, 1) == battlesnake::kEmpty, "untouched square");
 
+  const auto moves = battlesnake::possible_moves(battlesnake::Point{0, 0});
+  expect(moves.size() == 4, "four directions");
+  expect(std::string(moves[0].name) == "up" && moves[0].destination == battlesnake::Point{0, 1}, "up");
+  expect(std::string(moves[1].name) == "down" && moves[1].destination == battlesnake::Point{0, -1}, "down");
+  expect(std::string(moves[2].name) == "left" && moves[2].destination == battlesnake::Point{-1, 0}, "left");
+  expect(std::string(moves[3].name) == "right" && moves[3].destination == battlesnake::Point{1, 0}, "right");
+  expect(battlesnake::is_in_bounds(grid, moves[0].destination), "up from the corner stays on the board");
+  expect(!battlesnake::is_in_bounds(grid, moves[1].destination), "down from the corner is a wall");
+  expect(!battlesnake::is_in_bounds(grid, moves[2].destination), "left from the corner is a wall");
+  expect(battlesnake::is_in_bounds(grid, moves[3].destination), "right from the corner stays on the board");
+  expect(battlesnake::is_occupied(grid, battlesnake::Point{0, 0}), "head is occupied");
+  expect(battlesnake::is_occupied(grid, battlesnake::Point{2, 0}), "tail is occupied");
+  expect(!battlesnake::is_occupied(grid, battlesnake::Point{5, 5}), "food is not occupied");
+  expect(!battlesnake::is_occupied(grid, battlesnake::Point{3, 2}), "hazard is not occupied");
+  expect(!battlesnake::is_occupied(grid, battlesnake::Point{4, 4}), "empty is not occupied");
+  expect(!battlesnake::is_occupied(grid, battlesnake::Point{-1, 0}), "a wall is not occupied");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "parse and grid tests passed" << std::endl;
+  std::cout << "parse, grid, and move tests passed" << std::endl;
   return 0;
 }

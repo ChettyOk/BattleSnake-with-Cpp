@@ -48,8 +48,6 @@ std::string choose_move(const GameState& state) {
   const Grid grid = build_grid(state);
   if (state.you.body.empty()) return "up";
 
-  const int width = grid.width;
-  const int height = grid.height;
   const Point head = state.you.body.front();
 
   std::unordered_set<Point, PointHash> blocked;
@@ -58,34 +56,19 @@ std::string choose_move(const GameState& state) {
   std::unordered_set<Point, PointHash> hazards(state.hazards.begin(), state.hazards.end());
   const std::vector<Point>& food = state.food;
 
-  struct Candidate {
-    const char* name;
-    int dx;
-    int dy;
-  };
-
-  // (0, 0) is the bottom-left corner, so up increases y.
-  constexpr Candidate kCandidates[] = {
-      {"up", 0, 1},
-      {"down", 0, -1},
-      {"left", -1, 0},
-      {"right", 1, 0},
-  };
-
   const char* best = "up";
   int best_score = std::numeric_limits<int>::max();
   bool found = false;
 
-  for (const auto& candidate : kCandidates) {
-    const Point next{head.x + candidate.dx, head.y + candidate.dy};
-    if (next.x < 0 || next.y < 0 || next.x >= width || next.y >= height) continue;
-    if (blocked.count(next) != 0) continue;
+  for (const Move& move : possible_moves(head)) {
+    if (!is_in_bounds(grid, move.destination)) continue;
+    if (blocked.count(move.destination) != 0) continue;
 
     // Prefer food, then a square that is not a hazard. Dying is worse than either.
-    const int score = nearest_food(next, food) * 2 + (hazards.count(next) != 0 ? 1 : 0);
+    const int score = nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0);
     if (!found || score < best_score) {
       found = true;
-      best = candidate.name;
+      best = move.name;
       best_score = score;
     }
   }

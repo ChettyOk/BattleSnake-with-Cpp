@@ -85,4 +85,12 @@ Grid build_grid(const GameState& state) {
   return grid;
 }
 
+bool is_in_bounds(const Grid& grid, Point point) {
+  return point.x >= 0 && point.y >= 0 && point.x < grid.width && point.y < grid.height;
+}
+
+bool is_occupied(const Grid& grid, Point point) {
+  return is_in_bounds(grid, point) && grid.at(point.x, point.y) == kBody;
+}
+
 }  // namespace battlesnake

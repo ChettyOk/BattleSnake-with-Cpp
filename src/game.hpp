@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <cstddef>
 #include <deque>
 #include <string>
@@ -57,5 +58,37 @@ struct Grid {
 
 // Mark every square from a parsed GameState. Tails are included.
 Grid build_grid(const GameState& state);
+
+struct Direction {
+  const char* name;
+  int dx;
+  int dy;
+};
+
+// (0, 0) is the bottom-left corner, so up increases y.
+inline constexpr std::array<Direction, 4> kDirections{{
+    Direction{"up", 0, 1},
+    Direction{"down", 0, -1},
+    Direction{"left", -1, 0},
+    Direction{"right", 1, 0},
+}};
+
+struct Move {
+  const char* name;
+  Point destination;
+};
+
+// All four directions from a head, including squares that leave the board.
+inline std::array<Move, 4> possible_moves(Point head) {
+  return {{
+      Move{kDirections[0].name, Point{head.x + kDirections[0].dx, head.y + kDirections[0].dy}},
+      Move{kDirections[1].name, Point{head.x + kDirections[1].dx, head.y + kDirections[1].dy}},
+      Move{kDirections[2].name, Point{head.x + kDirections[2].dx, head.y + kDirections[2].dy}},
+      Move{kDirections[3].name, Point{head.x + kDirections[3].dx, head.y + kDirections[3].dy}},
+  }};
+}
+
+bool is_in_bounds(const Grid& grid, Point point);
+bool is_occupied(const Grid& grid, Point point);
 
 }  // namespace battlesnake
