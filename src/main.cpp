@@ -3,6 +3,7 @@
 #include "httplib.h"
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -69,18 +70,30 @@ int main(int argc, char** argv) {
 
   // Fired every turn. Must answer within the game timeout (usually 500ms).
   server.Post("/move", [](const httplib::Request& req, httplib::Response& res) {
+    const auto started = std::chrono::steady_clock::now();
     std::string move = "up";
+    bool parsed = false;
+    int turn = 0;
     try {
       const auto request = nlohmann::json::parse(req.body);
       const battlesnake::GameState state = battlesnake::parse_state(request);
+      parsed = true;
+      turn = state.turn;
       move = battlesnake::choose_move(state);
     } catch (const std::exception& ex) {
       std::cerr << "move error: " << ex.what() << std::endl;
     }
 
-    std::cout << "move " << move << std::endl;
     const nlohmann::json body = {{"move", move}};
     res.set_content(body.dump(), "application/json");
+
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    const auto time_us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
+    if (parsed) {
+      std::cout << "turn=" << turn << " move=" << move << " time_us=" << time_us << std::endl;
+    } else {
+      std::cout << "turn=? move=" << move << " time_us=" << time_us << std::endl;
+    }
   });
 
   // Fired once when the game is over. The response is ignored.
