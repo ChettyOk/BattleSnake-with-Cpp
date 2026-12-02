@@ -63,6 +63,81 @@ int main() {
   {
     auto state = board(11, 11);
     state.you = 0;
+    add_snake(state, {{1, 1}, {2, 1}, {3, 1}, {4, 1}}, 10);
+    add_snake(state, {{0, 0}, {1, 0}, {2, 0}}, 100);
+    put_food(state, 1, 4);
+    const int move = battlesnake::minimax_move(state, 2);
+    expect(move_name(move) == "left", "eliminating the last snake beats chasing food, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{1, 5}, {1, 4}, {1, 3}}, 100);
+    add_snake(state, {{9, 5}, {9, 4}, {9, 3}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "steps toward open territory instead of the wall, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 6}, {5, 7}}, 90);
+    add_snake(state, {{5, 9}, {5, 10}, {4, 10}}, 90);
+    put_food(state, 6, 5);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "eats adjacent food to gain a length advantage, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 5);
+    add_snake(state, {{9, 9}, {9, 8}, {9, 7}}, 100);
+    put_food(state, 1, 5);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "left", "low health moves toward food that is just in reach, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 55);
+    put_food(state, 8, 5);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "hunger-weighted food pulls toward food before critical health, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.turn = 0;
+    add_snake(state, {{2, 5}, {2, 4}, {2, 3}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "early game prefers moving toward the center, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.turn = 40;
+    state.you = 0;
+    add_snake(state, {{0, 1}, {0, 2}, {0, 3}}, 100);
+    add_snake(state, {{3, 1}, {4, 1}, {5, 1}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "avoids the corner when an opponent is close, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.turn = 0;
+    add_snake(state, {{2, 5}, {2, 4}, {2, 3}}, 100);
+    battlesnake::EvalWeights no_center;
+    no_center.center_bonus = 0;
+    const int move = battlesnake::minimax_move(state, 1, no_center);
+    expect(move_name(move) == "up", "custom weights can disable center bonus, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
     const int move = battlesnake::minimax_move(state, 1);

@@ -14,8 +14,8 @@ namespace {
 constexpr const char* kApiVersion = "1";
 constexpr const char* kAuthor = "cheta";
 constexpr const char* kColor = "#3DDC97";
-constexpr const char* kHead = "fang";
-constexpr const char* kTail = "round-bum";
+constexpr const char* kHead = "monkey";
+constexpr const char* kTail = "monkey";
 constexpr const char* kVersion = "0.1.0";
 
 nlohmann::json snake_info() {
