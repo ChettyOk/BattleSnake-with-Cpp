@@ -2,6 +2,7 @@
 
 #include "sim.hpp"
 
+#include <array>
 #include <string>
 
 namespace battlesnake {
@@ -44,5 +45,8 @@ struct MoveChoice {
 
 // Search for this game's timeout. If the board will not load, or no depth finishes, use choose_move.
 MoveChoice select_move(const GameState& game, const EvalWeights& weights = EvalWeights{});
+
+// Score each of the four directions (up, down, left, right) at `depth`.
+std::array<int, 4> score_moves(const SimState& state, int depth, const EvalWeights& weights = EvalWeights{});
 
 }  // namespace battlesnake

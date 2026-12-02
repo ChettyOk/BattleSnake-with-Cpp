@@ -13,8 +13,8 @@ Customizations are returned by calling the root URL of your server (`GET /`). Th
   "apiversion": "1",
   "author": "cheta",
   "color": "#3DDC97",
-  "head": "fang",
-  "tail": "round-bum",
+  "head": "monkey",
+  "tail": "monkey",
   "version": "0.1.0"
 }
 ```
@@ -46,3 +46,31 @@ To play on this machine without a public URL, use the [Battlesnake CLI](https://
 ```sh
 battlesnake play -W 11 -H 11 --name 'My Snake' --url http://localhost:8080 -g solo --browser
 ```
+
+## Testing and Tooling
+
+Run all unit tests (rule simulation, flood fill, Voronoi, head-to-head):
+
+```sh
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
+```
+
+Every `POST /move` request is logged to `logs/<game_id>.jsonl` (override with `LOG_DIR`). Replay any saved turn locally and inspect per-move scores:
+
+```sh
+./build/replay logs/<game_id>.jsonl <turn>
+```
+
+Run N local CLI self-play games and print the win rate:
+
+```sh
+python3 scripts/self_play.py --games 20 --url http://localhost:8080 --opponent-url http://localhost:8080
+```
+
+### Death Review
+
+After each loss on the leaderboard:
+1. Open `logs/<game_id>.jsonl` and find the fatal turn.
+2. Run `./build/replay logs/<game_id>.jsonl <turn>` to see the chosen move, depth, time, and per-move scores.
+3. Add a regression test in `src/search_test.cpp` (or `src/sim_test.cpp`) and fix the root cause before the next match.

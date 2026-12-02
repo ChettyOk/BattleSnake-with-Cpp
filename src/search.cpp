@@ -433,4 +433,16 @@ MoveChoice select_move(const GameState& game, const EvalWeights& weights) {
   return choice;
 }
 
+std::array<int, 4> score_moves(const SimState& state, int depth, const EvalWeights& weights) {
+  std::array<int, 4> scores = {-kInf, -kInf, -kInf, -kInf};
+  if (depth < 1 || state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return scores;
+  for (int direction = 0; direction < 4; ++direction) {
+    int chosen[kMaxSnakes] = {};
+    chosen[state.you] = direction;
+    const Scored reply = minimize(state, chosen, 0, depth, nullptr, -kInf, kInf, weights);
+    scores[static_cast<std::size_t>(direction)] = reply.score;
+  }
+  return scores;
+}
+
 }  // namespace battlesnake

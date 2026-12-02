@@ -65,6 +65,14 @@ add_executable(tune
   src/search.cpp
 )
 
+add_executable(replay
+  src/replay.cpp
+  src/game.cpp
+  src/snake.cpp
+  src/sim.cpp
+  src/search.cpp
+)
+
 target_include_directories(battlesnake PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/third_party
@@ -85,19 +93,37 @@ target_include_directories(tune PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/third_party
 )
+target_include_directories(replay PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/third_party
+)
 
 find_package(Threads REQUIRED)
 target_link_libraries(battlesnake PRIVATE Threads::Threads)
 
+option(BATTLESNAKE_NATIVE "Pass -march=native for local builds" ON)
+set(BATTLESNAKE_OPT_FLAGS -O3)
+if(BATTLESNAKE_NATIVE AND NOT MSVC)
+  list(APPEND BATTLESNAKE_OPT_FLAGS -march=native)
+endif()
+
 if(MSVC)
-  target_compile_options(battlesnake PRIVATE /W4)
+  target_compile_options(battlesnake PRIVATE /O2 /W4)
   target_compile_options(parse_test PRIVATE /W4)
   target_compile_options(sim_test PRIVATE /W4)
   target_compile_options(search_test PRIVATE /W4)
+  target_compile_options(tune PRIVATE /O2 /W4)
+  target_compile_options(replay PRIVATE /O2 /W4)
 else()
-  target_compile_options(battlesnake PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(battlesnake PRIVATE ${BATTLESNAKE_OPT_FLAGS} -Wall -Wextra -Wpedantic)
   target_compile_options(parse_test PRIVATE -Wall -Wextra -Wpedantic)
   target_compile_options(sim_test PRIVATE -Wall -Wextra -Wpedantic)
   target_compile_options(search_test PRIVATE -Wall -Wextra -Wpedantic)
-  target_compile_options(tune PRIVATE -O2 -Wall -Wextra -Wpedantic)
+  target_compile_options(tune PRIVATE ${BATTLESNAKE_OPT_FLAGS} -Wall -Wextra -Wpedantic)
+  target_compile_options(replay PRIVATE ${BATTLESNAKE_OPT_FLAGS} -Wall -Wextra -Wpedantic)
 endif()
+
+enable_testing()
+add_test(NAME parse_test COMMAND parse_test)
+add_test(NAME sim_test COMMAND sim_test)
+add_test(NAME search_test COMMAND search_test)
