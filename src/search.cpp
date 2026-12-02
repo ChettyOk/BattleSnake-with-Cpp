@@ -171,13 +171,14 @@ int evaluate(const SimState& state) {
   const int length_diff = static_cast<int>(me.length) - best_other;
   int score = length_diff * 12 + static_cast<int>(me.health) / 5;
   score += voronoi_territory(state) * 3;
-  if (me.health < kHungerHealth) {
+  const int hunger = std::max(0, 100 - static_cast<int>(me.health));
+  if (hunger > 0) {
     const int food_dist = nearest_food(state);
-    if (food_dist < 0) {
-      score -= 400;
-    } else {
-      score -= food_dist * 15;
-      if (food_dist >= me.health) {
+    if (food_dist >= 0) {
+      score -= (food_dist * hunger * 20) / 100;
+    }
+    if (me.health < kHungerHealth) {
+      if (food_dist < 0 || food_dist >= me.health) {
         score -= 400;
       } else if (food_dist > me.health / 2) {
         score -= (food_dist - me.health / 2) * 20;
