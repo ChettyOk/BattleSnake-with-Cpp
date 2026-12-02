@@ -170,10 +170,22 @@ int main() {
   neighbor.snakes.back().body = {{5, 6}, {6, 6}, {7, 6}};
   expect(battlesnake::choose_move(neighbor) == "left", "filters the other snake's body");
 
+  // Up leaves the board. Down, left, and right are bodies. Hitting a body is less bad.
+  battlesnake::GameState trapped;
+  trapped.width = 11;
+  trapped.height = 11;
+  trapped.you.body = {{5, 10}, {5, 9}, {5, 8}};
+  trapped.snakes.push_back(trapped.you);
+  trapped.snakes.push_back(battlesnake::Snake{});
+  trapped.snakes.back().body = {{4, 10}, {4, 9}};
+  trapped.snakes.push_back(battlesnake::Snake{});
+  trapped.snakes.back().body = {{6, 10}, {6, 9}};
+  expect(battlesnake::choose_move(trapped) == "down", "least-bad move hits a body instead of the wall above");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "parse, grid, filter, and tail tests passed" << std::endl;
+  std::cout << "parse, grid, filter, tail, and fallback tests passed" << std::endl;
   return 0;
 }

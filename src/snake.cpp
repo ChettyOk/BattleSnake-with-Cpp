@@ -40,6 +40,16 @@ bool body_blocks(const GameState& state, const Grid& grid, Point point) {
   return false;
 }
 
+constexpr int kSafe = 0;
+constexpr int kBodyHit = 1;
+constexpr int kWall = 2;
+
+int move_penalty(const GameState& state, const Grid& grid, Point point) {
+  if (!is_in_bounds(grid, point)) return kWall;
+  if (body_blocks(state, grid, point)) return kBodyHit;
+  return kSafe;
+}
+
 int nearest_food(const Point& next, const std::vector<Point>& food) {
   if (food.empty()) return 0;
 
@@ -62,24 +72,26 @@ std::string choose_move(const GameState& state) {
   std::unordered_set<Point, PointHash> hazards(state.hazards.begin(), state.hazards.end());
   const std::vector<Point>& food = state.food;
 
-  const char* best = "up";
+  const char* best = nullptr;
+  int best_penalty = std::numeric_limits<int>::max();
   int best_score = std::numeric_limits<int>::max();
-  bool found = false;
 
   for (const Move& move : possible_moves(head)) {
-    if (!is_in_bounds(grid, move.destination)) continue;
-    if (body_blocks(state, grid, move.destination)) continue;
-
-    // Prefer food, then a square that is not a hazard. Dying is worse than either.
-    const int score = nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0);
-    if (!found || score < best_score) {
-      found = true;
+    const int penalty = move_penalty(state, grid, move.destination);
+    // Among safe squares, prefer food, then a square that is not a hazard.
+    const int score = penalty == kSafe
+                          ? nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0)
+                          : 0;
+    const bool better_penalty = penalty < best_penalty;
+    const bool better_safe = penalty == kSafe && penalty == best_penalty && score < best_score;
+    if (best == nullptr || better_penalty || better_safe) {
       best = move.name;
+      best_penalty = penalty;
       best_score = score;
     }
   }
 
-  return best;
+  return best == nullptr ? "up" : best;
 }
 
 }  // namespace battlesnake
