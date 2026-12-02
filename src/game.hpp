@@ -1,5 +1,7 @@
 #pragma once
 
+#include <nlohmann/json.hpp>
+
 #include <deque>
 #include <string>
 #include <vector>
@@ -30,5 +32,8 @@ struct GameState {
   Snake you;
   int turn = 0;
 };
+
+// Build one GameState from a /start, /move, or /end request body.
+GameState parse_state(const nlohmann::json& request);
 
 }  // namespace battlesnake

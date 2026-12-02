@@ -71,7 +71,8 @@ int main(int argc, char** argv) {
   server.Post("/move", [](const httplib::Request& req, httplib::Response& res) {
     std::string move = "up";
     try {
-      const auto state = nlohmann::json::parse(req.body);
+      const auto request = nlohmann::json::parse(req.body);
+      const battlesnake::GameState state = battlesnake::parse_state(request);
       move = battlesnake::choose_move(state);
     } catch (const std::exception& ex) {
       std::cerr << "move error: " << ex.what() << std::endl;

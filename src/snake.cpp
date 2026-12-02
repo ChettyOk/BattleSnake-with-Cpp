@@ -11,13 +11,6 @@
 namespace battlesnake {
 namespace {
 
-struct Point {
-  int x = 0;
-  int y = 0;
-
-  bool operator==(const Point& other) const { return x == other.x && y == other.y; }
-};
-
 struct PointHash {
   std::size_t operator()(const Point& point) const {
     const auto hx = std::hash<int>{}(point.x);
@@ -26,27 +19,16 @@ struct PointHash {
   }
 };
 
-Point point_from(const nlohmann::json& value) {
-  return Point{value.value("x", 0), value.value("y", 0)};
-}
-
 // Cells a snake still occupies after this turn. The tail frees up unless the
 // snake just ate, which the engine shows as a duplicated tail segment.
-void mark_snake(const nlohmann::json& snake, std::unordered_set<Point, PointHash>& blocked) {
-  if (!snake.contains("body") || !snake["body"].is_array()) return;
-
-  const auto& body = snake["body"];
-  const auto count = body.size();
+void mark_snake(const Snake& snake, std::unordered_set<Point, PointHash>& blocked) {
+  const auto count = snake.body.size();
   if (count == 0) return;
 
   std::size_t occupied = count;
-  if (count >= 2 && !(point_from(body[count - 1]) == point_from(body[count - 2]))) {
-    occupied = count - 1;
-  }
+  if (count >= 2 && !(snake.body[count - 1] == snake.body[count - 2])) occupied = count - 1;
 
-  for (std::size_t i = 0; i < occupied; ++i) {
-    if (body[i].is_object()) blocked.insert(point_from(body[i]));
-  }
+  for (std::size_t i = 0; i < occupied; ++i) blocked.insert(snake.body[i]);
 }
 
 int nearest_food(const Point& next, const std::vector<Point>& food) {
@@ -62,34 +44,18 @@ int nearest_food(const Point& next, const std::vector<Point>& food) {
 
 }  // namespace
 
-std::string choose_move(const nlohmann::json& state) {
-  if (!state.contains("board") || !state.contains("you") || !state["you"].contains("head")) {
-    return "up";
-  }
+std::string choose_move(const GameState& state) {
+  if (state.you.body.empty()) return "up";
 
-  const auto& board = state["board"];
-  const int width = board.value("width", 0);
-  const int height = board.value("height", 0);
-  const Point head = point_from(state["you"]["head"]);
+  const int width = state.width;
+  const int height = state.height;
+  const Point head = state.you.body.front();
 
   std::unordered_set<Point, PointHash> blocked;
-  if (board.contains("snakes") && board["snakes"].is_array()) {
-    for (const auto& snake : board["snakes"]) mark_snake(snake, blocked);
-  }
+  for (const auto& snake : state.snakes) mark_snake(snake, blocked);
 
-  std::unordered_set<Point, PointHash> hazards;
-  if (board.contains("hazards") && board["hazards"].is_array()) {
-    for (const auto& hazard : board["hazards"]) {
-      if (hazard.is_object()) hazards.insert(point_from(hazard));
-    }
-  }
-
-  std::vector<Point> food;
-  if (board.contains("food") && board["food"].is_array()) {
-    for (const auto& morsel : board["food"]) {
-      if (morsel.is_object()) food.push_back(point_from(morsel));
-    }
-  }
+  std::unordered_set<Point, PointHash> hazards(state.hazards.begin(), state.hazards.end());
+  const std::vector<Point>& food = state.food;
 
   struct Candidate {
     const char* name;

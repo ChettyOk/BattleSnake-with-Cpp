@@ -31,10 +31,21 @@ endif()
 
 add_executable(battlesnake
   src/main.cpp
+  src/game.cpp
+  src/snake.cpp
+)
+
+add_executable(parse_test
+  src/parse_test.cpp
+  src/game.cpp
   src/snake.cpp
 )
 
 target_include_directories(battlesnake PRIVATE
+  ${CMAKE_SOURCE_DIR}/src
+  ${CMAKE_SOURCE_DIR}/third_party
+)
+target_include_directories(parse_test PRIVATE
   ${CMAKE_SOURCE_DIR}/src
   ${CMAKE_SOURCE_DIR}/third_party
 )
@@ -44,6 +55,8 @@ target_link_libraries(battlesnake PRIVATE Threads::Threads)
 
 if(MSVC)
   target_compile_options(battlesnake PRIVATE /W4)
+  target_compile_options(parse_test PRIVATE /W4)
 else()
   target_compile_options(battlesnake PRIVATE -Wall -Wextra -Wpedantic)
+  target_compile_options(parse_test PRIVATE -Wall -Wextra -Wpedantic)
 endif()
