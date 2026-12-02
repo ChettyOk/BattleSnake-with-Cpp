@@ -1,6 +1,7 @@
 #include "search.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 
@@ -84,37 +85,77 @@ int evaluate(const SimState& state) {
   return score;
 }
 
-int minimize(const SimState& state, int* chosen, int cursor, int depth);
+struct SearchLimit {
+  std::chrono::steady_clock::time_point deadline{};
+  int nodes = 0;
+  bool expired = false;
 
-int maximize(const SimState& state, int depth) {
+  bool out_of_time() {
+    if (expired) return true;
+    if ((++nodes & 63) != 0) return false;
+    if (std::chrono::steady_clock::now() >= deadline) expired = true;
+    return expired;
+  }
+};
+
+struct Scored {
+  int score = 0;
+  bool ok = true;
+};
+
+Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit);
+
+Scored maximize(const SimState& state, int depth, SearchLimit* limit) {
+  if (limit != nullptr && limit->out_of_time()) return {0, false};
   const SimSnake& me = state.snakes[state.you];
-  if (!me.alive || depth <= 0) return evaluate(state);
+  if (!me.alive || depth <= 0) return {evaluate(state), true};
 
   int best = -kInf;
   for (int direction = 0; direction < 4; ++direction) {
     int chosen[kMaxSnakes] = {};
     chosen[state.you] = direction;
-    const int score = minimize(state, chosen, 0, depth);
-    if (score > best) best = score;
+    const Scored reply = minimize(state, chosen, 0, depth, limit);
+    if (!reply.ok) return reply;
+    if (reply.score > best) best = reply.score;
   }
-  return best;
+  return {best, true};
 }
 
-int minimize(const SimState& state, int* chosen, int cursor, int depth) {
+Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit) {
+  if (limit != nullptr && limit->out_of_time()) return {0, false};
   while (cursor < state.snake_count && (cursor == state.you || !state.snakes[cursor].alive)) ++cursor;
   if (cursor == state.snake_count) {
     SimState next = state;
     step(next, chosen);
-    return maximize(next, depth - 1);
+    return maximize(next, depth - 1, limit);
   }
 
   int best = kInf;
   for (int direction = 0; direction < 4; ++direction) {
     chosen[cursor] = direction;
-    const int score = minimize(state, chosen, cursor + 1, depth);
-    if (score < best) best = score;
+    const Scored reply = minimize(state, chosen, cursor + 1, depth, limit);
+    if (!reply.ok) return reply;
+    if (reply.score < best) best = reply.score;
   }
-  return best;
+  return {best, true};
+}
+
+// One depth. False when the clock runs out before every reply is scored.
+bool search_depth(const SimState& state, int depth, SearchLimit* limit, int& move) {
+  int best = -kInf;
+  int best_move = 0;
+  for (int direction = 0; direction < 4; ++direction) {
+    int chosen[kMaxSnakes] = {};
+    chosen[state.you] = direction;
+    const Scored reply = minimize(state, chosen, 0, depth, limit);
+    if (!reply.ok) return false;
+    if (reply.score > best) {
+      best = reply.score;
+      best_move = direction;
+    }
+  }
+  move = best_move;
+  return true;
 }
 
 }  // namespace
@@ -122,18 +163,28 @@ int minimize(const SimState& state, int* chosen, int cursor, int depth) {
 int minimax_move(const SimState& state, int depth) {
   if (depth < 1 || state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return 0;
 
-  int best = -kInf;
   int best_move = 0;
-  for (int direction = 0; direction < 4; ++direction) {
-    int chosen[kMaxSnakes] = {};
-    chosen[state.you] = direction;
-    const int score = minimize(state, chosen, 0, depth);
-    if (score > best) {
-      best = score;
-      best_move = direction;
-    }
-  }
+  if (!search_depth(state, depth, nullptr, best_move)) return 0;
   return best_move;
+}
+
+Deepening iterative_deepening(const SimState& state, int budget_ms) {
+  Deepening result;
+  if (state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return result;
+
+  if (budget_ms < 1) budget_ms = 1;
+  if (budget_ms > 300) budget_ms = 300;
+
+  SearchLimit limit;
+  limit.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
+  for (int depth = 1; depth <= 16; ++depth) {
+    if (depth > 1 && std::chrono::steady_clock::now() >= limit.deadline) break;
+    int move = 0;
+    if (!search_depth(state, depth, &limit, move)) break;
+    result.move = move;
+    result.depth = depth;
+  }
+  return result;
 }
 
 }  // namespace battlesnake

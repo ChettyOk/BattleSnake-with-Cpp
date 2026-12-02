@@ -1,5 +1,6 @@
 #include "search.hpp"
 
+#include <chrono>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -65,6 +66,20 @@ int main() {
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
     const int move = battlesnake::minimax_move(state, 1);
     expect(move_name(move) == "left", "avoids the square a longer snake can enter, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 20);
+    add_snake(state, {{8, 8}, {8, 7}, {8, 6}}, 90);
+    put_food(state, 8, 5);
+    const auto started = std::chrono::steady_clock::now();
+    const battlesnake::Deepening deepened = battlesnake::iterative_deepening(state, 5000);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    expect(deepened.depth >= 1, "at least one depth finishes");
+    expect(ms <= 350, "a longer budget still stops by 300ms");
+    expect(deepened.move == battlesnake::minimax_move(state, deepened.depth),
+           "the kept move matches that finished depth");
   }
 
   if (g_failures != 0) {
