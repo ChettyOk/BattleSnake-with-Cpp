@@ -12,6 +12,17 @@ namespace {
 
 constexpr int kInf = 1000000000;
 constexpr int kHungerHealth = 40;
+constexpr int kWinScore = 1000000;
+constexpr int kLossScore = -1000000;
+
+// Solo games keep going with one snake. A multi-snake game ends when the others are gone.
+bool won_game(const SimState& state) {
+  if (state.snake_count <= 1) return false;
+  for (int i = 0; i < state.snake_count; ++i) {
+    if (i != state.you && state.snakes[i].alive) return false;
+  }
+  return true;
+}
 
 int nearest_food(const SimState& state) {
   const SimSnake& me = state.snakes[state.you];
@@ -68,13 +79,13 @@ int nearest_food(const SimState& state) {
 
 int evaluate(const SimState& state) {
   const SimSnake& me = state.snakes[state.you];
-  if (!me.alive) return -1000000 + state.turn;
+  // Later losses hurt less, and earlier wins score higher. Neither can overlap a living game.
+  if (!me.alive) return kLossScore + state.turn;
+  if (won_game(state)) return kWinScore - state.turn;
 
-  int others = 0;
   int best_other = 0;
   for (int i = 0; i < state.snake_count; ++i) {
     if (i == state.you || !state.snakes[i].alive) continue;
-    ++others;
     best_other = std::max(best_other, static_cast<int>(state.snakes[i].length));
   }
 
@@ -83,7 +94,6 @@ int evaluate(const SimState& state) {
     const int food_dist = nearest_food(state);
     score -= food_dist < 0 ? 300 : food_dist * 15;
   }
-  if (others == 0) score += 1000000;
   return score;
 }
 
@@ -177,7 +187,7 @@ Scored minimize(const SimState& state, int* chosen, int cursor, int depth, Searc
 Scored maximize(const SimState& state, int depth, SearchLimit* limit, int alpha, int beta) {
   if (limit != nullptr && limit->out_of_time()) return {0, false};
   const SimSnake& me = state.snakes[state.you];
-  if (!me.alive || depth <= 0) return {evaluate(state), true};
+  if (!me.alive || won_game(state) || depth <= 0) return {evaluate(state), true};
 
   int best = -kInf;
   for (int direction = 0; direction < 4; ++direction) {

@@ -63,6 +63,16 @@ int main() {
   {
     auto state = board(11, 11);
     state.you = 0;
+    add_snake(state, {{1, 1}, {2, 1}, {3, 1}, {4, 1}}, 10);
+    add_snake(state, {{0, 0}, {1, 0}, {2, 0}}, 100);
+    put_food(state, 1, 4);
+    const int move = battlesnake::minimax_move(state, 2);
+    expect(move_name(move) == "left", "eliminating the last snake beats chasing food, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
     const int move = battlesnake::minimax_move(state, 1);
