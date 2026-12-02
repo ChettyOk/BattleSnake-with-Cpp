@@ -1,4 +1,4 @@
-#include "snake.hpp"
+#include "search.hpp"
 
 #include "httplib.h"
 #include <nlohmann/json.hpp>
@@ -74,12 +74,15 @@ int main(int argc, char** argv) {
     std::string move = "up";
     bool parsed = false;
     int turn = 0;
+    int depth = 0;
     try {
       const auto request = nlohmann::json::parse(req.body);
       const battlesnake::GameState state = battlesnake::parse_state(request);
       parsed = true;
       turn = state.turn;
-      move = battlesnake::choose_move(state);
+      const battlesnake::MoveChoice choice = battlesnake::select_move(state);
+      move = choice.move;
+      depth = choice.depth;
     } catch (const std::exception& ex) {
       std::cerr << "move error: " << ex.what() << std::endl;
     }
@@ -90,7 +93,7 @@ int main(int argc, char** argv) {
     const auto elapsed = std::chrono::steady_clock::now() - started;
     const auto time_us = std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
     if (parsed) {
-      std::cout << "turn=" << turn << " move=" << move << " time_us=" << time_us << std::endl;
+      std::cout << "turn=" << turn << " move=" << move << " time_us=" << time_us << " depth=" << depth << std::endl;
     } else {
       std::cout << "turn=? move=" << move << " time_us=" << time_us << std::endl;
     }

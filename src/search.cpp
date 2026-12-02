@@ -1,0 +1,303 @@
+#include "search.hpp"
+
+#include "snake.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+
+namespace battlesnake {
+namespace {
+
+constexpr int kInf = 1000000000;
+constexpr int kHungerHealth = 40;
+
+int nearest_food(const SimState& state) {
+  const SimSnake& me = state.snakes[state.you];
+  if (me.length <= 0) return -1;
+  const int width = state.width;
+  const int cells = width * state.height;
+  const int hx = me.body[0].x;
+  const int hy = me.body[0].y;
+  if (hx < 0 || hy < 0 || hx >= width || hy >= state.height) return -1;
+
+  uint8_t blocked[kMaxCells];
+  std::memset(blocked, 0, static_cast<std::size_t>(cells));
+  for (int i = 0; i < state.snake_count; ++i) {
+    const SimSnake& snake = state.snakes[i];
+    if (!snake.alive) continue;
+    for (int part = 0; part < snake.length; ++part) {
+      const int x = snake.body[part].x;
+      const int y = snake.body[part].y;
+      if (x < 0 || y < 0 || x >= width || y >= state.height) continue;
+      blocked[y * width + x] = 1;
+    }
+  }
+
+  int16_t dist[kMaxCells];
+  std::memset(dist, 0xFF, sizeof(int16_t) * static_cast<std::size_t>(cells));
+  int qx[kMaxCells];
+  int qy[kMaxCells];
+  dist[hy * width + hx] = 0;
+  qx[0] = hx;
+  qy[0] = hy;
+  int qn = 1;
+  int read = 0;
+  while (read < qn) {
+    const int x = qx[read];
+    const int y = qy[read];
+    const int so_far = dist[y * width + x];
+    ++read;
+    for (int direction = 0; direction < 4; ++direction) {
+      const int nx = x + kDx[direction];
+      const int ny = y + kDy[direction];
+      if (nx < 0 || ny < 0 || nx >= width || ny >= state.height) continue;
+      const int index = ny * width + nx;
+      if (blocked[index] != 0 || dist[index] != -1) continue;
+      const int next = so_far + 1;
+      if (sim_bit(state.food, index)) return next;
+      dist[index] = static_cast<int16_t>(next);
+      qx[qn] = nx;
+      qy[qn] = ny;
+      ++qn;
+    }
+  }
+  return -1;
+}
+
+int evaluate(const SimState& state) {
+  const SimSnake& me = state.snakes[state.you];
+  if (!me.alive) return -1000000 + state.turn;
+
+  int others = 0;
+  int best_other = 0;
+  for (int i = 0; i < state.snake_count; ++i) {
+    if (i == state.you || !state.snakes[i].alive) continue;
+    ++others;
+    best_other = std::max(best_other, static_cast<int>(state.snakes[i].length));
+  }
+
+  int score = static_cast<int>(me.length) * 10 + static_cast<int>(me.health) / 5 - best_other * 8;
+  if (me.health < kHungerHealth) {
+    const int food_dist = nearest_food(state);
+    score -= food_dist < 0 ? 300 : food_dist * 15;
+  }
+  if (others == 0) score += 1000000;
+  return score;
+}
+
+struct SearchLimit {
+  std::chrono::steady_clock::time_point deadline{};
+  int nodes = 0;
+  bool expired = false;
+
+  bool out_of_time() {
+    if (expired) return true;
+    if ((++nodes & 63) != 0) return false;
+    if (std::chrono::steady_clock::now() >= deadline) expired = true;
+    return expired;
+  }
+};
+
+struct Scored {
+  int score = 0;
+  bool ok = true;
+};
+
+// Segments that are still occupied after this snake moves. A normal tail drops.
+int segments_that_remain(const SimSnake& snake) {
+  if (snake.length <= 1) return 0;
+  if (snake.body[snake.length - 1] == snake.body[snake.length - 2]) return snake.length;
+  return snake.length - 1;
+}
+
+// Starvation and walls are removed before body collision, so they do not block anyone.
+bool dies_before_collision(const SimState& state, const SimSnake& snake, int direction) {
+  const int x = static_cast<int>(snake.body[0].x) + kDx[direction];
+  const int y = static_cast<int>(snake.body[0].y) + kDy[direction];
+  if (x < 0 || y < 0 || x >= state.width || y >= state.height) return true;
+  if (sim_has_food(state, x, y)) return false;
+  int health = static_cast<int>(snake.health) - 1;
+  if (sim_has_hazard(state, x, y)) health -= state.hazard_damage;
+  return health <= 0;
+}
+
+bool can_die_before_collision(const SimState& state, int index) {
+  const SimSnake& snake = state.snakes[index];
+  for (int direction = 0; direction < 4; ++direction) {
+    if (dies_before_collision(state, snake, direction)) return true;
+  }
+  return false;
+}
+
+// True when `index` still covers (x, y) after it moves `direction`, ignoring its new head.
+bool covers_after_move(const SimState& state, int index, int direction, int x, int y) {
+  if (dies_before_collision(state, state.snakes[index], direction)) return false;
+  const SimSnake& snake = state.snakes[index];
+  const int kept = segments_that_remain(snake);
+  for (int part = 0; part < kept; ++part) {
+    if (snake.body[part].x == x && snake.body[part].y == y) return true;
+  }
+  return false;
+}
+
+// Dies no matter what the snakes who have not moved yet decide to do.
+bool obvious_suicide(const SimState& state, int index, int direction, const int* chosen, int cursor) {
+  const SimSnake& snake = state.snakes[index];
+  if (snake.length <= 0) return true;
+  const int x = static_cast<int>(snake.body[0].x) + kDx[direction];
+  const int y = static_cast<int>(snake.body[0].y) + kDy[direction];
+  if (dies_before_collision(state, snake, direction)) return true;
+
+  const int own_kept = segments_that_remain(snake);
+  for (int part = 0; part < own_kept; ++part) {
+    if (snake.body[part].x == x && snake.body[part].y == y) return true;
+  }
+
+  for (int other = 0; other < state.snake_count; ++other) {
+    if (other == index || !state.snakes[other].alive || state.snakes[other].length <= 0) continue;
+    if (other == state.you || other < cursor) {
+      if (covers_after_move(state, other, chosen[other], x, y)) return true;
+      continue;
+    }
+    if (can_die_before_collision(state, other)) continue;
+    const SimSnake& them = state.snakes[other];
+    const int kept = segments_that_remain(them);
+    for (int part = 0; part < kept; ++part) {
+      if (them.body[part].x == x && them.body[part].y == y) return true;
+    }
+  }
+  return false;
+}
+
+Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta);
+
+// We raise the score. Opponents lower it. A line outside [alpha, beta] cannot change the result.
+Scored maximize(const SimState& state, int depth, SearchLimit* limit, int alpha, int beta) {
+  if (limit != nullptr && limit->out_of_time()) return {0, false};
+  const SimSnake& me = state.snakes[state.you];
+  if (!me.alive || depth <= 0) return {evaluate(state), true};
+
+  int best = -kInf;
+  for (int direction = 0; direction < 4; ++direction) {
+    int chosen[kMaxSnakes] = {};
+    chosen[state.you] = direction;
+    const Scored reply = minimize(state, chosen, 0, depth, limit, alpha, beta);
+    if (!reply.ok) return reply;
+    if (reply.score > best) best = reply.score;
+    if (best >= beta) return {best, true};
+    if (best > alpha) alpha = best;
+  }
+  return {best, true};
+}
+
+Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta) {
+  if (limit != nullptr && limit->out_of_time()) return {0, false};
+  while (cursor < state.snake_count && (cursor == state.you || !state.snakes[cursor].alive)) ++cursor;
+  if (cursor == state.snake_count) {
+    SimState next = state;
+    step(next, chosen);
+    return maximize(next, depth - 1, limit, alpha, beta);
+  }
+
+  int options[4];
+  int option_count = 0;
+  for (int direction = 0; direction < 4; ++direction) {
+    if (!obvious_suicide(state, cursor, direction, chosen, cursor)) options[option_count++] = direction;
+  }
+  // A trapped snake still has to move. Try every fatal move so the death is real.
+  if (option_count == 0) {
+    for (int direction = 0; direction < 4; ++direction) options[option_count++] = direction;
+  }
+
+  int best = kInf;
+  for (int i = 0; i < option_count; ++i) {
+    chosen[cursor] = options[i];
+    const Scored reply = minimize(state, chosen, cursor + 1, depth, limit, alpha, beta);
+    if (!reply.ok) return reply;
+    if (reply.score < best) best = reply.score;
+    if (best <= alpha) return {best, true};
+    if (best < beta) beta = best;
+  }
+  return {best, true};
+}
+
+// One depth. False when the clock runs out before every reply is scored.
+// `preferred` is tried first. An equal score still keeps the earlier direction.
+bool search_depth(const SimState& state, int depth, SearchLimit* limit, int preferred, int& move) {
+  int order[4];
+  int count = 0;
+  if (preferred >= 0 && preferred < 4) order[count++] = preferred;
+  for (int direction = 0; direction < 4; ++direction) {
+    if (direction == preferred) continue;
+    order[count++] = direction;
+  }
+
+  int best = -kInf;
+  int best_move = 4;
+  // Keep an equal score exact so the earlier direction still wins a tie.
+  int alpha = -kInf;
+  for (int i = 0; i < count; ++i) {
+    const int direction = order[i];
+    int chosen[kMaxSnakes] = {};
+    chosen[state.you] = direction;
+    const Scored reply = minimize(state, chosen, 0, depth, limit, alpha, kInf);
+    if (!reply.ok) return false;
+    if (reply.score > best || (reply.score == best && direction < best_move)) {
+      best = reply.score;
+      best_move = direction;
+      alpha = best - 1;
+    }
+  }
+  move = best_move;
+  return true;
+}
+
+}  // namespace
+
+int minimax_move(const SimState& state, int depth) {
+  if (depth < 1 || state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return 0;
+
+  int best_move = 0;
+  if (!search_depth(state, depth, nullptr, -1, best_move)) return 0;
+  return best_move;
+}
+
+Deepening iterative_deepening(const SimState& state, int budget_ms) {
+  Deepening result;
+  if (state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return result;
+
+  if (budget_ms < 1) budget_ms = 1;
+  if (budget_ms > 300) budget_ms = 300;
+
+  SearchLimit limit;
+  limit.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
+  int preferred = -1;
+  for (int depth = 1; depth <= 16; ++depth) {
+    if (depth > 1 && std::chrono::steady_clock::now() >= limit.deadline) break;
+    int move = 0;
+    if (!search_depth(state, depth, &limit, preferred, move)) break;
+    result.move = move;
+    result.depth = depth;
+    preferred = move;
+  }
+  return result;
+}
+
+MoveChoice select_move(const GameState& game) {
+  MoveChoice choice;
+  choice.move = choose_move(game);
+
+  SimState sim;
+  if (!load_sim(game, sim)) return choice;
+
+  const Deepening searched = iterative_deepening(sim, search_budget_ms(game.timeout_ms));
+  if (searched.depth < 1 || searched.move < 0 || searched.move > 3) return choice;
+
+  choice.move = kDirections[static_cast<std::size_t>(searched.move)].name;
+  choice.depth = searched.depth;
+  return choice;
+}
+
+}  // namespace battlesnake

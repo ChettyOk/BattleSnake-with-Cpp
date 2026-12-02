@@ -1,0 +1,160 @@
+#include "search.hpp"
+#include "snake.hpp"
+
+#include <chrono>
+#include <iostream>
+#include <string>
+#include <utility>
+
+namespace {
+
+int g_failures = 0;
+
+void expect(bool condition, const std::string& message) {
+  if (condition) return;
+  std::cerr << "FAIL " << message << std::endl;
+  ++g_failures;
+}
+
+battlesnake::SimState board(int width, int height) {
+  battlesnake::SimState state;
+  state.width = static_cast<int8_t>(width);
+  state.height = static_cast<int8_t>(height);
+  return state;
+}
+
+void add_snake(battlesnake::SimState& state, std::initializer_list<std::pair<int, int>> parts, int health) {
+  battlesnake::SimSnake& snake = state.snakes[state.snake_count++];
+  snake.health = static_cast<int16_t>(health);
+  snake.alive = 1;
+  snake.length = 0;
+  for (const auto& part : parts) {
+    snake.body[snake.length++] =
+        battlesnake::SimPoint{static_cast<int8_t>(part.first), static_cast<int8_t>(part.second)};
+  }
+}
+
+void put_food(battlesnake::SimState& state, int x, int y) {
+  battlesnake::sim_set_bit(state.food, y * state.width + x, true);
+}
+
+std::string move_name(int direction) {
+  return battlesnake::kDirections[static_cast<std::size_t>(direction)].name;
+}
+
+}  // namespace
+
+int main() {
+  {
+    auto state = board(11, 11);
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 20);
+    put_food(state, 8, 5);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "hungry snake steps toward food, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    add_snake(state, {{0, 0}, {1, 0}, {2, 0}}, 90);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "up", "corner snake takes the only surviving move, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
+    add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "left", "avoids the square a longer snake can enter, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
+    add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
+    const int move = battlesnake::minimax_move(state, 3);
+    expect(move_name(move) == "left", "deeper search still avoids the longer snake, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{9, 9}, {9, 8}, {9, 7}}, 100);
+    add_snake(state, {{10, 10}, {9, 10}, {8, 10}, {7, 10}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "left", "dodges the only square a longer snake can reach, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 20);
+    add_snake(state, {{8, 8}, {8, 7}, {8, 6}}, 90);
+    put_food(state, 8, 5);
+    const auto started = std::chrono::steady_clock::now();
+    const battlesnake::Deepening deepened = battlesnake::iterative_deepening(state, 5000);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count();
+    expect(deepened.depth >= 1, "at least one depth finishes");
+    expect(ms <= 350, "a longer budget still stops by 300ms");
+    expect(deepened.move == battlesnake::minimax_move(state, deepened.depth),
+           "the kept move matches that finished depth");
+  }
+
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
+    add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
+    const battlesnake::Deepening deepened = battlesnake::iterative_deepening(state, 40);
+    expect(deepened.depth >= 1, "ordered search finishes a depth");
+    expect(deepened.move == battlesnake::minimax_move(state, deepened.depth),
+           "trying the previous move first still keeps the earlier tied direction");
+  }
+
+  {
+    battlesnake::Snake me;
+    me.id = "me";
+    me.health = 20;
+    me.length = 3;
+    me.body.push_back({5, 5});
+    me.body.push_back({5, 4});
+    me.body.push_back({5, 3});
+    battlesnake::GameState game;
+    game.width = 11;
+    game.height = 11;
+    game.timeout_ms = 1;
+    game.you = me;
+    game.snakes.push_back(me);
+    game.food.push_back({8, 5});
+    const battlesnake::MoveChoice choice = battlesnake::select_move(game);
+    expect(choice.depth >= 1, "a loaded board finishes a search");
+    expect(choice.move == "right", "search steps toward food, got " + choice.move);
+  }
+
+  {
+    battlesnake::Snake me;
+    me.id = "me";
+    me.health = 90;
+    me.length = 3;
+    me.body.push_back({0, 0});
+    me.body.push_back({1, 0});
+    me.body.push_back({2, 0});
+    battlesnake::GameState game;
+    game.width = 25;
+    game.height = 25;
+    game.timeout_ms = 500;
+    game.you = me;
+    game.snakes.push_back(me);
+    const battlesnake::MoveChoice choice = battlesnake::select_move(game);
+    expect(choice.depth == 0, "a board the search cannot load does not report a depth");
+    expect(choice.move == battlesnake::choose_move(game), "that board uses the heuristic, got " + choice.move);
+  }
+
+  if (g_failures != 0) {
+    std::cerr << g_failures << " failure(s)" << std::endl;
+    return 1;
+  }
+  std::cout << "minimax tests passed" << std::endl;
+  return 0;
+}

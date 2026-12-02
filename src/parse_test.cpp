@@ -51,6 +51,11 @@ int main() {
 
   const battlesnake::GameState state = battlesnake::parse_state(request);
   expect(state.turn == 14, "turn");
+  expect(state.timeout_ms == 0, "missing timeout");
+  expect(battlesnake::search_budget_ms(0) == 300, "a missing timeout counts as 500ms");
+  expect(battlesnake::search_budget_ms(500) == 300, "a 500ms game searches for 300ms");
+  expect(battlesnake::search_budget_ms(1000) == 300, "a long timeout still stops at 300ms");
+  expect(battlesnake::search_budget_ms(200) == 100, "a short timeout keeps half");
   expect(state.width == 11 && state.height == 11, "board size");
   expect(state.food.size() == 2 && state.food[0] == battlesnake::Point{5, 5}, "food");
   expect(state.hazards.size() == 1 && state.hazards[0] == battlesnake::Point{3, 2}, "hazards");
@@ -94,6 +99,9 @@ int main() {
     if (snake.id == fed.you.id) snake.health = 40;
   }
   expect(battlesnake::choose_move(fed) == "up", "at 40 health the snake does not chase food");
+
+  const auto timed = nlohmann::json::parse(R"({"game":{"timeout":200},"turn":4,"board":{"width":7,"height":7}})");
+  expect(battlesnake::parse_state(timed).timeout_ms == 200, "game timeout");
 
   const battlesnake::GameState empty = battlesnake::parse_state(nlohmann::json::object());
   expect(empty.turn == 0 && empty.you.body.empty() && empty.snakes.empty(), "missing body");
