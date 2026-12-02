@@ -20,11 +20,24 @@ struct SimPoint {
   bool operator==(SimPoint other) const { return x == other.x && y == other.y; }
 };
 
+// Same order as kDirections: up, down, left, right.
+inline constexpr int kDx[4] = {0, 0, -1, 1};
+inline constexpr int kDy[4] = {1, -1, 0, 0};
+
+enum class Cause : int8_t {
+  none = 0,
+  out_of_bounds,
+  starvation,
+  body,
+  head_to_head,
+};
+
 // Head is body[0]. Only the first `length` points are live.
 struct SimSnake {
   int16_t health = 0;
   int16_t length = 0;
   int8_t alive = 0;
+  Cause cause = Cause::none;
   SimPoint body[kMaxCells];
 };
 
@@ -35,6 +48,7 @@ struct SimState {
   int8_t snake_count = 0;
   int8_t you = 0;
   int16_t turn = 0;
+  int16_t hazard_damage = 0;
   uint64_t food[kBitWords]{};
   uint64_t hazard[kBitWords]{};
   SimSnake snakes[kMaxSnakes];
@@ -52,6 +66,7 @@ struct SimState {
     snake_count = other.snake_count;
     you = other.you;
     turn = other.turn;
+    hazard_damage = other.hazard_damage;
     std::memcpy(food, other.food, sizeof(food));
     std::memcpy(hazard, other.hazard, sizeof(hazard));
     for (int i = 0; i < other.snake_count; ++i) {
@@ -60,6 +75,7 @@ struct SimState {
       to.health = from.health;
       to.length = from.length;
       to.alive = from.alive;
+      to.cause = from.cause;
       if (from.length > 0) {
         std::memcpy(to.body, from.body, sizeof(SimPoint) * static_cast<std::size_t>(from.length));
       }
@@ -94,5 +110,9 @@ inline bool sim_has_hazard(const SimState& state, int x, int y) {
 
 // False when the board is larger than the fixed arrays or a snake does not fit.
 bool load_sim(const GameState& game, SimState& out);
+
+// One simultaneous turn. `moves` is one direction index per snake.
+// Order matches standard rules: move, lose 1 health, hazard damage, feed, then eliminate.
+void step(SimState& state, const int* moves);
 
 }  // namespace battlesnake
