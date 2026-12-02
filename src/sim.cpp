@@ -15,6 +15,7 @@ bool place_snake(SimSnake& dst, const Snake& src) {
   dst.health = static_cast<int16_t>(src.health);
   dst.length = static_cast<int16_t>(src.body.size());
   dst.alive = 1;
+  dst.squad = 0;
   dst.cause = Cause::none;
   for (int i = 0; i < dst.length; ++i) {
     const Point& part = src.body[static_cast<std::size_t>(i)];
@@ -44,15 +45,31 @@ bool load_sim(const GameState& game, SimState& out) {
   out.hazard_damage = static_cast<int16_t>(game.hazard_damage < 0 ? 0 : game.hazard_damage);
   out.wrapped = (game.ruleset == "wrapped") ? 1 : 0;
   out.constrictor = (game.ruleset == "constrictor") ? 1 : 0;
+  out.squad_body_safe = (game.ruleset == "squad" && game.allow_squad_body_collisions) ? 1 : 0;
 
   mark_points(out.food, game.width, game.height, game.food);
   mark_points(out.hazard, game.width, game.height, game.hazards);
+
+  std::string squad_names[kMaxSnakes];
+  int squad_count = 0;
+  auto squad_id = [&](const std::string& name) -> int8_t {
+    if (name.empty()) return 0;
+    for (int i = 0; i < squad_count; ++i) {
+      if (squad_names[i] == name) return static_cast<int8_t>(i + 1);
+    }
+    if (squad_count < kMaxSnakes) {
+      squad_names[squad_count] = name;
+      return static_cast<int8_t>(++squad_count);
+    }
+    return 0;
+  };
 
   int count = 0;
   for (const Snake& snake : game.snakes) {
     if (snake.body.empty()) continue;
     if (count >= kMaxSnakes) return false;
     if (!place_snake(out.snakes[count], snake)) return false;
+    out.snakes[count].squad = squad_id(snake.squad);
     ++count;
   }
 
@@ -215,6 +232,7 @@ void step(SimState& state, const int* moves) {
     }
     for (int other_index = 0; other_index < state.snake_count; ++other_index) {
       if (other_index == i || !state.snakes[other_index].alive) continue;
+      if (state.squad_body_safe != 0 && snake.squad != 0 && snake.squad == state.snakes[other_index].squad) continue;
       if (body_hit(state.snakes[other_index], head)) {
         pending[i] = Cause::body;
         break;
@@ -224,6 +242,7 @@ void step(SimState& state, const int* moves) {
 
     for (int other_index = 0; other_index < state.snake_count; ++other_index) {
       if (other_index == i || !state.snakes[other_index].alive || state.snakes[other_index].length <= 0) continue;
+      if (state.squad_body_safe != 0 && snake.squad != 0 && snake.squad == state.snakes[other_index].squad) continue;
       if (state.snakes[other_index].body[0] == head && snake.length <= state.snakes[other_index].length) {
         pending[i] = Cause::head_to_head;
         break;

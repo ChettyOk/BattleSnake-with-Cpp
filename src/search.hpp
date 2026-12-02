@@ -21,6 +21,7 @@ struct EvalWeights {
   int wall_penalty = 12;
   int corner_penalty = 30;
   int hazard_penalty = 20;
+  int trapped_tail_penalty = 60;
 };
 
 // Mode-specific weight presets for solo (1 snake) and duel (1v1).

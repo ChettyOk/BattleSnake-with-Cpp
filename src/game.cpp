@@ -24,6 +24,7 @@ Snake snake_from(const nlohmann::json& value) {
   if (!value.is_object()) return snake;
 
   snake.id = value.value("id", std::string{});
+  snake.squad = value.value("squad", std::string{});
   snake.health = value.value("health", 0);
   if (value.contains("body") && value["body"].is_array()) {
     for (const auto& part : value["body"]) {
@@ -51,7 +52,11 @@ GameState parse_state(const nlohmann::json& request) {
       const auto& ruleset = game["ruleset"];
       state.ruleset = ruleset.value("name", std::string{});
       if (ruleset.contains("settings") && ruleset["settings"].is_object()) {
-        state.hazard_damage = ruleset["settings"].value("hazardDamagePerTurn", 0);
+        const auto& settings = ruleset["settings"];
+        state.hazard_damage = settings.value("hazardDamagePerTurn", 0);
+        if (settings.contains("squad") && settings["squad"].is_object()) {
+          state.allow_squad_body_collisions = settings["squad"].value("allowBodyCollisions", false);
+        }
       }
     }
   }

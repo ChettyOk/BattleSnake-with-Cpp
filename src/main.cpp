@@ -55,6 +55,8 @@ std::string safe_filename(const std::string& raw) {
 }
 
 void log_move_state(const nlohmann::json& request) {
+  const char* enabled = std::getenv("LOG_GAMES");
+  if (enabled == nullptr || enabled[0] != '1') return;
   std::string game_id = "unknown";
   if (request.contains("game") && request["game"].is_object()) {
     game_id = safe_filename(request["game"].value("id", std::string{"unknown"}));

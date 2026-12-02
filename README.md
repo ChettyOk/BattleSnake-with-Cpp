@@ -39,9 +39,23 @@ Open [http://localhost:8080](http://localhost:8080). You should see the customiz
 
 ## Play
 
-Register the server on [play.battlesnake.com](https://play.battlesnake.com/account/battlesnakes). The site has to reach your server on the public internet, so `localhost` is not enough. Run `ngrok http 8080` and paste the forwarding URL into the snake's URL field. Use the root URL, with no path.
+Deploy to [Fly.io](https://fly.io) for low-latency competition hosting (recommended over `ngrok`):
 
-To play on this machine without a public URL, use the [Battlesnake CLI](https://github.com/BattlesnakeOfficial/rules/tree/main/cli):
+```sh
+fly launch --no-deploy   # pick a unique app name in fly.toml if needed
+fly deploy
+```
+
+Or run the Docker container anywhere:
+
+```sh
+docker build -t battlesnake .
+docker run -p 8080:8080 battlesnake
+```
+
+Register your deployed root URL (e.g. `https://<your-app>.fly.dev`) on [play.battlesnake.com](https://play.battlesnake.com/account/battlesnakes).
+
+To play on this machine without deploying, use the [Battlesnake CLI](https://github.com/BattlesnakeOfficial/rules/tree/main/cli):
 
 ```sh
 battlesnake play -W 11 -H 11 --name 'My Snake' --url http://localhost:8080 -g solo --browser
@@ -56,7 +70,7 @@ cmake --build build -j4
 ctest --test-dir build --output-on-failure
 ```
 
-Every `POST /move` request is logged to `logs/<game_id>.jsonl` (override with `LOG_DIR`). Replay any saved turn locally and inspect per-move scores:
+Set `LOG_GAMES=1` when running the server to log every `POST /move` request to `logs/<game_id>.jsonl` (override directory with `LOG_DIR`; off by default in production to avoid disk I/O). Replay any saved turn locally and inspect per-move scores:
 
 ```sh
 ./build/replay logs/<game_id>.jsonl <turn>
