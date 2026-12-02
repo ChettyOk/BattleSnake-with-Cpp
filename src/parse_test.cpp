@@ -199,7 +199,20 @@ int main() {
   // The same shape, but the other snake is shorter, so the food square stays available.
   duel.snakes.back().length = 2;
   duel.snakes.back().body = {{5, 7}, {6, 7}};
-  expect(battlesnake::choose_move(duel) == "up", "a shorter head is not avoided yet");
+  expect(battlesnake::choose_move(duel) == "up", "still takes food beside a shorter head");
+
+  // No food nearby. Up would win a tie, but right is beside a shorter head.
+  battlesnake::GameState hunt;
+  hunt.width = 11;
+  hunt.height = 11;
+  hunt.you.length = 4;
+  hunt.you.body = {{5, 5}, {5, 4}, {5, 3}, {5, 2}};
+  hunt.snakes.push_back(hunt.you);
+  hunt.snakes.push_back(battlesnake::Snake{});
+  hunt.snakes.back().id = "short";
+  hunt.snakes.back().length = 2;
+  hunt.snakes.back().body = {{7, 5}, {8, 5}};
+  expect(battlesnake::choose_move(hunt) == "right", "prefers a square where a shorter snake loses");
 
   // Up is the only safe square, even though a longer head can reach it.
   battlesnake::GameState forced;
@@ -218,6 +231,6 @@ int main() {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "parse, grid, filter, tail, fallback, and head-to-head tests passed" << std::endl;
+  std::cout << "head-to-head avoidance and aggression tests passed" << std::endl;
   return 0;
 }
