@@ -58,4 +58,31 @@ GameState parse_state(const nlohmann::json& request) {
   return state;
 }
 
+namespace {
+
+void paint(Grid& grid, Point point, int cell) {
+  if (point.x < 0 || point.y < 0 || point.x >= grid.width || point.y >= grid.height) return;
+  const auto index =
+      static_cast<std::size_t>(point.y) * static_cast<std::size_t>(grid.width) + static_cast<std::size_t>(point.x);
+  grid.cells[index] = cell;
+}
+
+}  // namespace
+
+Grid build_grid(const GameState& state) {
+  Grid grid;
+  if (state.width <= 0 || state.height <= 0) return grid;
+
+  grid.width = state.width;
+  grid.height = state.height;
+  grid.cells.assign(static_cast<std::size_t>(state.width) * static_cast<std::size_t>(state.height), kEmpty);
+
+  for (const auto& hazard : state.hazards) paint(grid, hazard, kHazard);
+  for (const auto& morsel : state.food) paint(grid, morsel, kFood);
+  for (const auto& snake : state.snakes) {
+    for (const auto& part : snake.body) paint(grid, part, kBody);
+  }
+  return grid;
+}
+
 }  // namespace battlesnake

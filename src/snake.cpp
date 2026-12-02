@@ -45,10 +45,11 @@ int nearest_food(const Point& next, const std::vector<Point>& food) {
 }  // namespace
 
 std::string choose_move(const GameState& state) {
+  const Grid grid = build_grid(state);
   if (state.you.body.empty()) return "up";
 
-  const int width = state.width;
-  const int height = state.height;
+  const int width = grid.width;
+  const int height = grid.height;
   const Point head = state.you.body.front();
 
   std::unordered_set<Point, PointHash> blocked;

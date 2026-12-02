@@ -92,10 +92,31 @@ int main() {
   expect(empty.turn == 0 && empty.you.body.empty() && empty.snakes.empty(), "missing body");
   expect(battlesnake::choose_move(empty) == "up", "missing you falls back to up");
 
+  const battlesnake::Grid grid = battlesnake::build_grid(state);
+  expect(grid.width == 11 && grid.height == 11 && grid.cells.size() == 121, "grid size");
+  expect(grid.at(4, 4) == battlesnake::kEmpty, "empty square");
+  expect(grid.at(5, 5) == battlesnake::kFood, "food square");
+  expect(grid.at(3, 2) == battlesnake::kHazard, "hazard square");
+  expect(grid.at(0, 0) == battlesnake::kBody && grid.at(2, 0) == battlesnake::kBody, "your body, including the tail");
+  expect(grid.at(5, 4) == battlesnake::kBody && grid.at(6, 2) == battlesnake::kBody, "other snake body");
+
+  battlesnake::GameState overlap;
+  overlap.width = 3;
+  overlap.height = 3;
+  overlap.food = {battlesnake::Point{0, 0}, battlesnake::Point{2, 2}, battlesnake::Point{-1, 0}};
+  overlap.hazards = {battlesnake::Point{0, 0}, battlesnake::Point{1, 1}};
+  overlap.snakes.push_back(battlesnake::Snake{});
+  overlap.snakes.back().body.push_back(battlesnake::Point{0, 0});
+  const battlesnake::Grid stacked = battlesnake::build_grid(overlap);
+  expect(stacked.at(0, 0) == battlesnake::kBody, "body covers food and a hazard");
+  expect(stacked.at(1, 1) == battlesnake::kHazard, "open hazard");
+  expect(stacked.at(2, 2) == battlesnake::kFood, "open food");
+  expect(stacked.at(0, 1) == battlesnake::kEmpty, "untouched square");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "parse tests passed" << std::endl;
+  std::cout << "parse and grid tests passed" << std::endl;
   return 0;
 }
