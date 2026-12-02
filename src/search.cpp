@@ -103,9 +103,10 @@ struct Scored {
   bool ok = true;
 };
 
-Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit);
+Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta);
 
-Scored maximize(const SimState& state, int depth, SearchLimit* limit) {
+// We raise the score. Opponents lower it. A line outside [alpha, beta] cannot change the result.
+Scored maximize(const SimState& state, int depth, SearchLimit* limit, int alpha, int beta) {
   if (limit != nullptr && limit->out_of_time()) return {0, false};
   const SimSnake& me = state.snakes[state.you];
   if (!me.alive || depth <= 0) return {evaluate(state), true};
@@ -114,28 +115,32 @@ Scored maximize(const SimState& state, int depth, SearchLimit* limit) {
   for (int direction = 0; direction < 4; ++direction) {
     int chosen[kMaxSnakes] = {};
     chosen[state.you] = direction;
-    const Scored reply = minimize(state, chosen, 0, depth, limit);
+    const Scored reply = minimize(state, chosen, 0, depth, limit, alpha, beta);
     if (!reply.ok) return reply;
     if (reply.score > best) best = reply.score;
+    if (best >= beta) return {best, true};
+    if (best > alpha) alpha = best;
   }
   return {best, true};
 }
 
-Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit) {
+Scored minimize(const SimState& state, int* chosen, int cursor, int depth, SearchLimit* limit, int alpha, int beta) {
   if (limit != nullptr && limit->out_of_time()) return {0, false};
   while (cursor < state.snake_count && (cursor == state.you || !state.snakes[cursor].alive)) ++cursor;
   if (cursor == state.snake_count) {
     SimState next = state;
     step(next, chosen);
-    return maximize(next, depth - 1, limit);
+    return maximize(next, depth - 1, limit, alpha, beta);
   }
 
   int best = kInf;
   for (int direction = 0; direction < 4; ++direction) {
     chosen[cursor] = direction;
-    const Scored reply = minimize(state, chosen, cursor + 1, depth, limit);
+    const Scored reply = minimize(state, chosen, cursor + 1, depth, limit, alpha, beta);
     if (!reply.ok) return reply;
     if (reply.score < best) best = reply.score;
+    if (best <= alpha) return {best, true};
+    if (best < beta) beta = best;
   }
   return {best, true};
 }
@@ -153,15 +158,18 @@ bool search_depth(const SimState& state, int depth, SearchLimit* limit, int pref
 
   int best = -kInf;
   int best_move = 4;
+  // Keep an equal score exact so the earlier direction still wins a tie.
+  int alpha = -kInf;
   for (int i = 0; i < count; ++i) {
     const int direction = order[i];
     int chosen[kMaxSnakes] = {};
     chosen[state.you] = direction;
-    const Scored reply = minimize(state, chosen, 0, depth, limit);
+    const Scored reply = minimize(state, chosen, 0, depth, limit, alpha, kInf);
     if (!reply.ok) return false;
     if (reply.score > best || (reply.score == best && direction < best_move)) {
       best = reply.score;
       best_move = direction;
+      alpha = best - 1;
     }
   }
   move = best_move;

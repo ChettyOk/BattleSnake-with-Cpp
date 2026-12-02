@@ -70,6 +70,15 @@ int main() {
 
   {
     auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
+    add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
+    const int move = battlesnake::minimax_move(state, 3);
+    expect(move_name(move) == "left", "deeper search still avoids the longer snake, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 20);
     add_snake(state, {{8, 8}, {8, 7}, {8, 6}}, 90);
     put_food(state, 8, 5);
