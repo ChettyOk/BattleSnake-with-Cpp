@@ -173,7 +173,16 @@ int evaluate(const SimState& state) {
   score += voronoi_territory(state) * 3;
   if (me.health < kHungerHealth) {
     const int food_dist = nearest_food(state);
-    score -= food_dist < 0 ? 300 : food_dist * 15;
+    if (food_dist < 0) {
+      score -= 400;
+    } else {
+      score -= food_dist * 15;
+      if (food_dist >= me.health) {
+        score -= 400;
+      } else if (food_dist > me.health / 2) {
+        score -= (food_dist - me.health / 2) * 20;
+      }
+    }
   }
   return score;
 }
