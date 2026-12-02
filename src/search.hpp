@@ -23,6 +23,10 @@ struct EvalWeights {
   int hazard_penalty = 20;
 };
 
+// Mode-specific weight presets for solo (1 snake) and duel (1v1).
+EvalWeights solo_weights();
+EvalWeights duel_weights();
+
 // Direction index in kDx/kDy order. Looks ahead `depth` full turns.
 // We choose a move. Every other snake then picks the joint reply that leaves us worst off.
 // Alpha-beta drops lines that cannot change that result.
@@ -45,7 +49,8 @@ struct MoveChoice {
 };
 
 // Search for this game's timeout. If the board will not load, or no depth finishes, use choose_move.
-MoveChoice select_move(const GameState& game, const EvalWeights& weights = EvalWeights{});
+MoveChoice select_move(const GameState& game);
+MoveChoice select_move(const GameState& game, const EvalWeights& weights);
 
 // Score each of the four directions (up, down, left, right) at `depth`.
 std::array<int, 4> score_moves(const SimState& state, int depth, const EvalWeights& weights = EvalWeights{});

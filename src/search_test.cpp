@@ -163,6 +163,14 @@ int main() {
   }
 
   {
+    const auto solo = battlesnake::solo_weights();
+    const auto duel = battlesnake::duel_weights();
+    expect(solo.wall_penalty == 0, "solo weights disable wall penalty");
+    expect(duel.voronoi > battlesnake::EvalWeights{}.voronoi, "duel weights emphasize territory");
+    expect(duel.length_diff > battlesnake::EvalWeights{}.length_diff, "duel weights emphasize length advantage");
+  }
+
+  {
     auto state = board(11, 11);
     state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);

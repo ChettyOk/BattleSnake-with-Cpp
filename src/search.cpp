@@ -411,6 +411,25 @@ bool search_depth(const SimState& state, int depth, SearchLimit* limit, int pref
 
 }  // namespace
 
+EvalWeights solo_weights() {
+  EvalWeights w;
+  w.voronoi = 4;
+  w.hunger_food_weight = 25;
+  w.center_bonus = 1;
+  w.wall_penalty = 0;
+  w.corner_penalty = 0;
+  return w;
+}
+
+EvalWeights duel_weights() {
+  EvalWeights w;
+  w.length_diff = 28;
+  w.voronoi = 5;
+  w.wall_penalty = 18;
+  w.corner_penalty = 40;
+  return w;
+}
+
 int minimax_move(const SimState& state, int depth, const EvalWeights& weights) {
   if (depth < 1 || state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return 0;
 
@@ -426,10 +445,16 @@ Deepening iterative_deepening(const SimState& state, int budget_ms, const EvalWe
   if (budget_ms < 1) budget_ms = 1;
   if (budget_ms > 300) budget_ms = 300;
 
+  int alive_snakes = 0;
+  for (int i = 0; i < state.snake_count; ++i) {
+    if (state.snakes[i].alive) ++alive_snakes;
+  }
+  const int max_depth = (alive_snakes <= 2) ? 20 : 16;
+
   SearchLimit limit;
   limit.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
   int preferred = -1;
-  for (int depth = 1; depth <= 16; ++depth) {
+  for (int depth = 1; depth <= max_depth; ++depth) {
     if (depth > 1 && std::chrono::steady_clock::now() >= limit.deadline) break;
     int move = 0;
     if (!search_depth(state, depth, &limit, preferred, weights, move)) break;
@@ -438,6 +463,22 @@ Deepening iterative_deepening(const SimState& state, int budget_ms, const EvalWe
     preferred = move;
   }
   return result;
+}
+
+MoveChoice select_move(const GameState& game) {
+  SimState sim;
+  if (!load_sim(game, sim)) {
+    MoveChoice choice;
+    choice.move = choose_move(game);
+    return choice;
+  }
+  int alive_snakes = 0;
+  for (int i = 0; i < sim.snake_count; ++i) {
+    if (sim.snakes[i].alive) ++alive_snakes;
+  }
+  const EvalWeights weights =
+      (alive_snakes <= 1) ? solo_weights() : (alive_snakes == 2 ? duel_weights() : EvalWeights{});
+  return select_move(game, weights);
 }
 
 MoveChoice select_move(const GameState& game, const EvalWeights& weights) {
