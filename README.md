@@ -21,7 +21,7 @@ Customizations are returned by calling the root URL of your server (`GET /`). Th
 
 Change `kAuthor` to your Battlesnake username. `kColor` is a `#` followed by six hex digits. Head and tail names are listed in the [customization guide](https://docs.battlesnake.com/guides/customizations). Rebuild and restart the server after editing them, then open the root URL again to confirm the new values.
 
-Move selection lives in `src/snake.cpp` (`choose_move`). `POST /move` returns `{"move": "up"}`, `"down"`, `"left"`, or `"right"`.
+Move selection lives in `src/search.cpp` (`select_move`). It searches, and uses `choose_move` in `src/snake.cpp` when that search cannot finish. `POST /move` returns `{"move": "up"}`, `"down"`, `"left"`, or `"right"`.
 
 ## Run
 

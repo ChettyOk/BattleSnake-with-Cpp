@@ -33,6 +33,8 @@ add_executable(battlesnake
   src/main.cpp
   src/game.cpp
   src/snake.cpp
+  src/sim.cpp
+  src/search.cpp
 )
 
 add_executable(parse_test
@@ -50,6 +52,7 @@ add_executable(sim_test
 add_executable(search_test
   src/search_test.cpp
   src/game.cpp
+  src/snake.cpp
   src/sim.cpp
   src/search.cpp
 )

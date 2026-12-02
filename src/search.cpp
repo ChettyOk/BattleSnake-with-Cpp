@@ -1,5 +1,7 @@
 #include "search.hpp"
 
+#include "snake.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -281,6 +283,21 @@ Deepening iterative_deepening(const SimState& state, int budget_ms) {
     preferred = move;
   }
   return result;
+}
+
+MoveChoice select_move(const GameState& game) {
+  MoveChoice choice;
+  choice.move = choose_move(game);
+
+  SimState sim;
+  if (!load_sim(game, sim)) return choice;
+
+  const Deepening searched = iterative_deepening(sim, search_budget_ms(game.timeout_ms));
+  if (searched.depth < 1 || searched.move < 0 || searched.move > 3) return choice;
+
+  choice.move = kDirections[static_cast<std::size_t>(searched.move)].name;
+  choice.depth = searched.depth;
+  return choice;
 }
 
 }  // namespace battlesnake

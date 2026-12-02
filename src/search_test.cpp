@@ -1,4 +1,5 @@
 #include "search.hpp"
+#include "snake.hpp"
 
 #include <chrono>
 #include <iostream>
@@ -109,6 +110,45 @@ int main() {
     expect(deepened.depth >= 1, "ordered search finishes a depth");
     expect(deepened.move == battlesnake::minimax_move(state, deepened.depth),
            "trying the previous move first still keeps the earlier tied direction");
+  }
+
+  {
+    battlesnake::Snake me;
+    me.id = "me";
+    me.health = 20;
+    me.length = 3;
+    me.body.push_back({5, 5});
+    me.body.push_back({5, 4});
+    me.body.push_back({5, 3});
+    battlesnake::GameState game;
+    game.width = 11;
+    game.height = 11;
+    game.timeout_ms = 1;
+    game.you = me;
+    game.snakes.push_back(me);
+    game.food.push_back({8, 5});
+    const battlesnake::MoveChoice choice = battlesnake::select_move(game);
+    expect(choice.depth >= 1, "a loaded board finishes a search");
+    expect(choice.move == "right", "search steps toward food, got " + choice.move);
+  }
+
+  {
+    battlesnake::Snake me;
+    me.id = "me";
+    me.health = 90;
+    me.length = 3;
+    me.body.push_back({0, 0});
+    me.body.push_back({1, 0});
+    me.body.push_back({2, 0});
+    battlesnake::GameState game;
+    game.width = 25;
+    game.height = 25;
+    game.timeout_ms = 500;
+    game.you = me;
+    game.snakes.push_back(me);
+    const battlesnake::MoveChoice choice = battlesnake::select_move(game);
+    expect(choice.depth == 0, "a board the search cannot load does not report a depth");
+    expect(choice.move == battlesnake::choose_move(game), "that board uses the heuristic, got " + choice.move);
   }
 
   if (g_failures != 0) {
