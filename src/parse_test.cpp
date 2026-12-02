@@ -100,8 +100,11 @@ int main() {
   }
   expect(battlesnake::choose_move(fed) == "up", "at 40 health the snake does not chase food");
 
-  const auto timed = nlohmann::json::parse(R"({"game":{"timeout":200},"turn":4,"board":{"width":7,"height":7}})");
-  expect(battlesnake::parse_state(timed).timeout_ms == 200, "game timeout");
+  const auto timed = nlohmann::json::parse(
+      R"({"game":{"timeout":200,"ruleset":{"name":"royale","settings":{"hazardDamagePerTurn":14}}},"turn":4,"board":{"width":7,"height":7}})");
+  const battlesnake::GameState timed_state = battlesnake::parse_state(timed);
+  expect(timed_state.timeout_ms == 200, "game timeout");
+  expect(timed_state.hazard_damage == 14, "royale hazard damage");
 
   const battlesnake::GameState empty = battlesnake::parse_state(nlohmann::json::object());
   expect(empty.turn == 0 && empty.you.body.empty() && empty.snakes.empty(), "missing body");

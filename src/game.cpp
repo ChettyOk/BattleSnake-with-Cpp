@@ -45,7 +45,14 @@ GameState parse_state(const nlohmann::json& request) {
 
   state.turn = request.value("turn", 0);
   if (request.contains("game") && request["game"].is_object()) {
-    state.timeout_ms = request["game"].value("timeout", 0);
+    const auto& game = request["game"];
+    state.timeout_ms = game.value("timeout", 0);
+    if (game.contains("ruleset") && game["ruleset"].is_object()) {
+      const auto& ruleset = game["ruleset"];
+      if (ruleset.contains("settings") && ruleset["settings"].is_object()) {
+        state.hazard_damage = ruleset["settings"].value("hazardDamagePerTurn", 0);
+      }
+    }
   }
   if (request.contains("you") && request["you"].is_object()) state.you = snake_from(request["you"]);
   if (!request.contains("board") || !request["board"].is_object()) return state;

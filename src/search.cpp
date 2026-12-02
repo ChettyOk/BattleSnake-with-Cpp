@@ -68,6 +68,8 @@ int nearest_food(const SimState& state) {
       if (blocked[index] != 0 || dist[index] != -1) continue;
       const int next = so_far + 1;
       if (sim_bit(state.food, index)) return next;
+      // Avoid routing through lethal hazards when searching for food.
+      if (state.hazard_damage > 0 && sim_bit(state.hazard, index) && me.health <= state.hazard_damage + next) continue;
       dist[index] = static_cast<int16_t>(next);
       qx[qn] = nx;
       qy[qn] = ny;
@@ -171,6 +173,9 @@ int evaluate(const SimState& state, const EvalWeights& weights) {
   const int length_diff = static_cast<int>(me.length) - best_other;
   const int health_term = weights.health_div > 0 ? static_cast<int>(me.health) / weights.health_div : 0;
   int score = length_diff * weights.length_diff + health_term;
+  if (state.hazard_damage > 0 && me.length > 0 && sim_has_hazard(state, me.body[0].x, me.body[0].y)) {
+    score -= weights.hazard_penalty;
+  }
   score += voronoi_territory(state) * weights.voronoi;
   if (state.turn < weights.early_game_turn && me.length > 0) {
     const int cx = state.width / 2;

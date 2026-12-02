@@ -41,6 +41,7 @@ bool load_sim(const GameState& game, SimState& out) {
   out.width = static_cast<int8_t>(game.width);
   out.height = static_cast<int8_t>(game.height);
   out.turn = static_cast<int16_t>(game.turn < 0 ? 0 : game.turn);
+  out.hazard_damage = static_cast<int16_t>(game.hazard_damage < 0 ? 0 : game.hazard_damage);
 
   mark_points(out.food, game.width, game.height, game.food);
   mark_points(out.hazard, game.width, game.height, game.hazards);

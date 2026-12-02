@@ -137,6 +137,15 @@ int main() {
 
   {
     auto state = board(11, 11);
+    state.hazard_damage = 14;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
+    battlesnake::sim_set_bit(state.hazard, 6 * state.width + 5, true);  // up (5,6) is hazard
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) != "up", "royale avoids stepping into a hazard cell, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
     state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);

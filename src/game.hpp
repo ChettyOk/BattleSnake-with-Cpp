@@ -34,6 +34,7 @@ struct GameState {
   Snake you;
   int turn = 0;
   int timeout_ms = 0;
+  int hazard_damage = 0;
 };
 
 // Build one GameState from a /start, /move, or /end request body.

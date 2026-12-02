@@ -20,6 +20,7 @@ struct EvalWeights {
   int close_opponent_dist = 4;
   int wall_penalty = 12;
   int corner_penalty = 30;
+  int hazard_penalty = 20;
 };
 
 // Direction index in kDx/kDy order. Looks ahead `depth` full turns.
