@@ -42,21 +42,30 @@ bool body_blocks(const GameState& state, const Grid& grid, Point point) {
   return false;
 }
 
-// Cells this move can reach, including the destination. A tail that leaves is open.
-int reachable_cells(const GameState& state, const Grid& grid, Point start) {
-  if (!is_in_bounds(grid, start) || body_blocks(state, grid, start)) return 0;
+struct Reach {
+  int cells = 0;
+  bool tail = false;
+};
 
+// Cells this move can reach, including the destination. A tail that leaves is open.
+// tail is set when the path reaches this snake's own tail.
+Reach reachable_area(const GameState& state, const Grid& grid, Point start) {
+  Reach reach;
+  if (!is_in_bounds(grid, start) || body_blocks(state, grid, start)) return reach;
+
+  const bool tail_leaves = tail_will_leave(state.you);
+  const Point tail = state.you.body.empty() ? Point{-1, -1} : state.you.body.back();
   const auto width = static_cast<std::size_t>(grid.width);
   std::vector<char> seen(width * static_cast<std::size_t>(grid.height), 0);
   std::vector<Point> stack;
   stack.push_back(start);
   seen[static_cast<std::size_t>(start.y) * width + static_cast<std::size_t>(start.x)] = 1;
 
-  int count = 0;
   while (!stack.empty()) {
     const Point current = stack.back();
     stack.pop_back();
-    ++count;
+    ++reach.cells;
+    if (tail_leaves && current == tail) reach.tail = true;
     for (const Direction& direction : kDirections) {
       const Point next{current.x + direction.dx, current.y + direction.dy};
       if (!is_in_bounds(grid, next) || body_blocks(state, grid, next)) continue;
@@ -66,7 +75,7 @@ int reachable_cells(const GameState& state, const Grid& grid, Point start) {
       stack.push_back(next);
     }
   }
-  return count;
+  return reach;
 }
 
 constexpr int kSafe = 0;
@@ -214,10 +223,11 @@ std::string choose_move(const GameState& state) {
     int space_penalty = 0;
     int space_score = 0;
     if (penalty == kSafe) {
-      const int reachable = reachable_cells(state, grid, move.destination);
+      const Reach reach = reachable_area(state, grid, move.destination);
       const int need = snake_length(state.you);
-      if (reachable < need) space_penalty = 500 + (need - reachable);
-      if (!hungry) space_score = grid.width * grid.height - reachable;
+      // A path to our own tail is safe enough to survive, but worse than real open space.
+      if (reach.cells < need) space_penalty = reach.tail ? 200 : 500 + (need - reach.cells);
+      if (!hungry) space_score = grid.width * grid.height - reach.cells;
     }
     int food_score = 0;
     if (hungry && penalty == kSafe && any_food) food_score = race[i] < 0 ? 100 : race[i] * 2;

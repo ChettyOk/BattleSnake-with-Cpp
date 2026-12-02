@@ -297,10 +297,27 @@ int main() {
   late.snakes.back().body = {{8, 6}};
   expect(battlesnake::choose_move(late) == "up", "leaves food an opponent reaches first");
 
+  // Left is our tail and opens nowhere. Right is a bigger dead end, still shorter than the body.
+  battlesnake::GameState chase;
+  chase.width = 11;
+  chase.height = 11;
+  chase.you.health = 100;
+  chase.you.length = 6;
+  chase.you.body = {{2, 0}, {2, 1}, {2, 2}, {1, 2}, {1, 1}, {1, 0}};
+  chase.snakes.push_back(chase.you);
+  for (const battlesnake::Point block :
+       {battlesnake::Point{0, 0}, battlesnake::Point{3, 1}, battlesnake::Point{4, 1}, battlesnake::Point{5, 1},
+        battlesnake::Point{6, 0}}) {
+    chase.snakes.push_back(battlesnake::Snake{});
+    chase.snakes.back().length = 1;
+    chase.snakes.back().body = {block};
+  }
+  expect(battlesnake::choose_move(chase) == "left", "follows its own tail when every other path is a dead end");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "head-to-head, flood-fill, food-race, and hunger tests passed" << std::endl;
+  std::cout << "head-to-head, flood-fill, food, hunger, and tail-chase tests passed" << std::endl;
   return 0;
 }
