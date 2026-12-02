@@ -1,5 +1,7 @@
 #include "snake.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <functional>
@@ -101,15 +103,78 @@ int head_to_head_adjustment(const GameState& state, Point destination) {
   return can_win ? -2 : 0;
 }
 
-int nearest_food(const Point& next, const std::vector<Point>& food) {
-  if (food.empty()) return 0;
+int cell_index(const Grid& grid, Point point) { return point.y * grid.width + point.x; }
 
-  int best = std::numeric_limits<int>::max();
-  for (const auto& morsel : food) {
-    const int distance = std::abs(morsel.x - next.x) + std::abs(morsel.y - next.y);
-    if (distance < best) best = distance;
+bool is_food(const GameState& state, Point point) {
+  for (const auto& morsel : state.food) {
+    if (morsel == point) return true;
   }
-  return best;
+  return false;
+}
+
+// Moves for the closest opponent to reach each cell. -1 means no opponent can.
+std::vector<int> enemy_distances(const GameState& state, const Grid& grid) {
+  const int cells = grid.width * grid.height;
+  std::vector<int> distance(static_cast<std::size_t>(std::max(cells, 0)), -1);
+  if (grid.width <= 0 || grid.height <= 0 || state.you.body.empty()) return distance;
+
+  std::vector<Point> queue;
+  const Point mine = state.you.body.front();
+  for (const auto& snake : state.snakes) {
+    if (snake.body.empty() || snake.body.front() == mine) continue;
+    const Point head = snake.body.front();
+    if (!is_in_bounds(grid, head)) continue;
+    const int index = cell_index(grid, head);
+    if (distance[static_cast<std::size_t>(index)] != -1) continue;
+    distance[static_cast<std::size_t>(index)] = 0;
+    queue.push_back(head);
+  }
+
+  std::size_t cursor = 0;
+  while (cursor < queue.size()) {
+    const Point current = queue[cursor++];
+    const int base = distance[static_cast<std::size_t>(cell_index(grid, current))];
+    for (const Direction& direction : kDirections) {
+      const Point next{current.x + direction.dx, current.y + direction.dy};
+      if (!is_in_bounds(grid, next) || body_blocks(state, grid, next)) continue;
+      const int index = cell_index(grid, next);
+      if (distance[static_cast<std::size_t>(index)] != -1) continue;
+      distance[static_cast<std::size_t>(index)] = base + 1;
+      queue.push_back(next);
+    }
+  }
+  return distance;
+}
+
+// Shortest path, in moves, from a candidate square to a food this snake reaches first.
+// -1 when no such food exists.
+int food_race_distance(const GameState& state, const Grid& grid, Point start, const std::vector<int>& rivals) {
+  if (state.food.empty() || !is_in_bounds(grid, start) || rivals.empty()) return -1;
+
+  const int cells = grid.width * grid.height;
+  std::vector<int> distance(static_cast<std::size_t>(cells), -1);
+  std::vector<Point> queue;
+  distance[static_cast<std::size_t>(cell_index(grid, start))] = 1;
+  queue.push_back(start);
+
+  std::size_t cursor = 0;
+  while (cursor < queue.size()) {
+    const Point current = queue[cursor++];
+    const int so_far = distance[static_cast<std::size_t>(cell_index(grid, current))];
+    if (is_food(state, current)) {
+      const int rival = rivals[static_cast<std::size_t>(cell_index(grid, current))];
+      if (rival < 0 || so_far < rival) return so_far;
+    }
+    for (const Direction& direction : kDirections) {
+      const Point next{current.x + direction.dx, current.y + direction.dy};
+      if (!is_in_bounds(grid, next) || body_blocks(state, grid, next)) continue;
+      const int index = cell_index(grid, next);
+      if (distance[static_cast<std::size_t>(index)] != -1) continue;
+      distance[static_cast<std::size_t>(index)] = so_far + 1;
+      queue.push_back(next);
+    }
+  }
+  return -1;
 }
 
 }  // namespace
@@ -121,15 +186,25 @@ std::string choose_move(const GameState& state) {
   const Point head = state.you.body.front();
 
   std::unordered_set<Point, PointHash> hazards(state.hazards.begin(), state.hazards.end());
-  const std::vector<Point>& food = state.food;
+  const std::vector<int> rivals = enemy_distances(state, grid);
+  const auto moves = possible_moves(head);
+
+  std::array<int, 4> race{{-1, -1, -1, -1}};
+  bool any_food = false;
+  for (std::size_t i = 0; i < moves.size(); ++i) {
+    if (move_penalty(state, grid, moves[i].destination) != kSafe) continue;
+    race[i] = food_race_distance(state, grid, moves[i].destination, rivals);
+    if (race[i] >= 0) any_food = true;
+  }
 
   const char* best = nullptr;
   int best_penalty = std::numeric_limits<int>::max();
   int best_score = std::numeric_limits<int>::max();
 
-  for (const Move& move : possible_moves(head)) {
+  for (std::size_t i = 0; i < moves.size(); ++i) {
+    const Move& move = moves[i];
     const int penalty = move_penalty(state, grid, move.destination);
-    // Among safe squares, prefer food, then a square that is not a hazard.
+    // Among safe squares, prefer food this snake reaches first, then an open square.
     // Beating a shorter snake is a tie-break. Losing to a longer one outweighs food, but not dying.
     const int collision = penalty == kSafe ? head_to_head_adjustment(state, move.destination) : 0;
     int space_penalty = 0;
@@ -138,9 +213,10 @@ std::string choose_move(const GameState& state) {
       const int need = snake_length(state.you);
       if (reachable < need) space_penalty = 500 + (need - reachable);
     }
+    int food_score = 0;
+    if (penalty == kSafe && any_food) food_score = race[i] < 0 ? 100 : race[i] * 2;
     const int score = penalty == kSafe
-                          ? nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0) +
-                                collision + space_penalty
+                          ? food_score + (hazards.count(move.destination) != 0 ? 1 : 0) + collision + space_penalty
                           : 0;
     const bool better_penalty = penalty < best_penalty;
     const bool better_safe = penalty == kSafe && penalty == best_penalty && score < best_score;

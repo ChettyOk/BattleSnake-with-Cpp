@@ -266,10 +266,34 @@ int main() {
   }
   expect(battlesnake::choose_move(only_pocket) == "up", "enters a small pocket when every other move dies");
 
+  // Our own body blocks the cell above the head. Right is a shorter path to the food than down.
+  battlesnake::GameState around;
+  around.width = 11;
+  around.height = 11;
+  around.food = {battlesnake::Point{5, 9}};
+  around.you.length = 5;
+  around.you.body = {{5, 5}, {4, 5}, {4, 6}, {5, 6}, {5, 7}};
+  around.snakes.push_back(around.you);
+  expect(battlesnake::choose_move(around) == "right", "follows the shortest path around its body");
+
+  // The opponent is one step from the food, so stepping toward it does not help.
+  battlesnake::GameState late;
+  late.width = 11;
+  late.height = 11;
+  late.food = {battlesnake::Point{8, 5}};
+  late.you.length = 3;
+  late.you.body = {{5, 5}, {5, 4}, {5, 3}};
+  late.snakes.push_back(late.you);
+  late.snakes.push_back(battlesnake::Snake{});
+  late.snakes.back().id = "closer";
+  late.snakes.back().length = 1;
+  late.snakes.back().body = {{8, 6}};
+  expect(battlesnake::choose_move(late) == "up", "leaves food an opponent reaches first");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "head-to-head and flood-fill tests passed" << std::endl;
+  std::cout << "head-to-head, flood-fill, and food-race tests passed" << std::endl;
   return 0;
 }
