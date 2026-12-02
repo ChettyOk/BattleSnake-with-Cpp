@@ -488,7 +488,8 @@ MoveChoice select_move(const GameState& game, const EvalWeights& weights) {
   SimState sim;
   if (!load_sim(game, sim)) return choice;
 
-  const Deepening searched = iterative_deepening(sim, search_budget_ms(game.timeout_ms), weights);
+  const Deepening searched =
+      iterative_deepening(sim, search_budget_ms(game.timeout_ms, game.width, game.height), weights);
   if (searched.depth < 1 || searched.move < 0 || searched.move > 3) return choice;
 
   choice.move = kDirections[static_cast<std::size_t>(searched.move)].name;

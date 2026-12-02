@@ -170,6 +170,24 @@ int main() {
     expect(duel.length_diff > battlesnake::EvalWeights{}.length_diff, "duel weights emphasize length advantage");
   }
 
+  for (const int dim : {7, 11, 19}) {
+    battlesnake::Snake me;
+    me.id = "me";
+    me.health = 90;
+    me.length = 3;
+    me.body.push_back({dim / 2, dim / 2});
+    me.body.push_back({dim / 2, dim / 2 - 1});
+    me.body.push_back({dim / 2, dim / 2 - 2});
+    battlesnake::GameState game;
+    game.width = dim;
+    game.height = dim;
+    game.timeout_ms = 5;
+    game.you = me;
+    game.snakes.push_back(me);
+    const battlesnake::MoveChoice choice = battlesnake::select_move(game);
+    expect(choice.depth >= 1, "board size " + std::to_string(dim) + " finishes a search");
+  }
+
   {
     auto state = board(11, 11);
     state.you = 0;

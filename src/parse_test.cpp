@@ -56,6 +56,9 @@ int main() {
   expect(battlesnake::search_budget_ms(500) == 300, "a 500ms game searches for 300ms");
   expect(battlesnake::search_budget_ms(1000) == 300, "a long timeout still stops at 300ms");
   expect(battlesnake::search_budget_ms(200) == 100, "a short timeout keeps half");
+  expect(battlesnake::search_budget_ms(500, 7, 7) == 225, "7x7 scales budget to 75%");
+  expect(battlesnake::search_budget_ms(500, 11, 11) == 300, "11x11 uses full budget");
+  expect(battlesnake::search_budget_ms(500, 19, 19) == 255, "19x19 scales budget to 85% for margin");
   expect(state.width == 11 && state.height == 11, "board size");
   expect(state.food.size() == 2 && state.food[0] == battlesnake::Point{5, 5}, "food");
   expect(state.hazards.size() == 1 && state.hazards[0] == battlesnake::Point{3, 2}, "hazards");

@@ -79,6 +79,20 @@ int search_budget_ms(int timeout_ms) {
   return budget;
 }
 
+int search_budget_ms(int timeout_ms, int width, int height) {
+  int budget = search_budget_ms(timeout_ms);
+  const int cells = width * height;
+  if (cells > 0 && cells <= 64) {
+    // Small boards (e.g. 7x7) search fast; save extra headroom.
+    budget = (budget * 75) / 100;
+  } else if (cells > 144) {
+    // Large boards (e.g. 19x19) have heavier JSON and BFS; leave extra margin.
+    budget = (budget * 85) / 100;
+  }
+  if (budget < 1) budget = 1;
+  return budget;
+}
+
 namespace {
 
 void paint(Grid& grid, Point point, int cell) {
