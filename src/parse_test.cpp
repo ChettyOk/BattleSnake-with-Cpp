@@ -130,10 +130,30 @@ int main() {
   expect(!battlesnake::is_occupied(grid, battlesnake::Point{4, 4}), "empty is not occupied");
   expect(!battlesnake::is_occupied(grid, battlesnake::Point{-1, 0}), "a wall is not occupied");
 
+  // Tail is still occupied. Right is the only square that is on the board and empty.
+  battlesnake::GameState tail;
+  tail.width = 11;
+  tail.height = 11;
+  tail.you.body = {{1, 0}, {1, 1}, {0, 1}, {0, 0}};
+  tail.snakes.push_back(tail.you);
+  expect(battlesnake::choose_move(tail) == "right", "filters its own tail along with the rest of its body");
+
+  // Food is straight up, but another snake occupies that square.
+  battlesnake::GameState neighbor;
+  neighbor.width = 11;
+  neighbor.height = 11;
+  neighbor.food = {battlesnake::Point{5, 9}};
+  neighbor.you.body = {{5, 5}, {5, 4}, {5, 3}};
+  neighbor.snakes.push_back(neighbor.you);
+  neighbor.snakes.push_back(battlesnake::Snake{});
+  neighbor.snakes.back().id = "them";
+  neighbor.snakes.back().body = {{5, 6}, {6, 6}, {7, 6}};
+  expect(battlesnake::choose_move(neighbor) == "left", "filters the other snake's body");
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failed" << std::endl;
     return 1;
   }
-  std::cout << "parse, grid, and move tests passed" << std::endl;
+  std::cout << "parse, grid, and filter tests passed" << std::endl;
   return 0;
 }

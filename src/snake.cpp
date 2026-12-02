@@ -1,6 +1,5 @@
 #include "snake.hpp"
 
-#include <cstddef>
 #include <cstdlib>
 #include <functional>
 #include <limits>
@@ -18,18 +17,6 @@ struct PointHash {
     return hx ^ (hy << 1);
   }
 };
-
-// Cells a snake still occupies after this turn. The tail frees up unless the
-// snake just ate, which the engine shows as a duplicated tail segment.
-void mark_snake(const Snake& snake, std::unordered_set<Point, PointHash>& blocked) {
-  const auto count = snake.body.size();
-  if (count == 0) return;
-
-  std::size_t occupied = count;
-  if (count >= 2 && !(snake.body[count - 1] == snake.body[count - 2])) occupied = count - 1;
-
-  for (std::size_t i = 0; i < occupied; ++i) blocked.insert(snake.body[i]);
-}
 
 int nearest_food(const Point& next, const std::vector<Point>& food) {
   if (food.empty()) return 0;
@@ -50,9 +37,6 @@ std::string choose_move(const GameState& state) {
 
   const Point head = state.you.body.front();
 
-  std::unordered_set<Point, PointHash> blocked;
-  for (const auto& snake : state.snakes) mark_snake(snake, blocked);
-
   std::unordered_set<Point, PointHash> hazards(state.hazards.begin(), state.hazards.end());
   const std::vector<Point>& food = state.food;
 
@@ -62,7 +46,7 @@ std::string choose_move(const GameState& state) {
 
   for (const Move& move : possible_moves(head)) {
     if (!is_in_bounds(grid, move.destination)) continue;
-    if (blocked.count(move.destination) != 0) continue;
+    if (is_occupied(grid, move.destination)) continue;
 
     // Prefer food, then a square that is not a hazard. Dying is worse than either.
     const int score = nearest_food(move.destination, food) * 2 + (hazards.count(move.destination) != 0 ? 1 : 0);
