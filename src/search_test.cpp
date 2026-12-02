@@ -146,6 +146,15 @@ int main() {
 
   {
     auto state = board(11, 11);
+    state.wrapped = 1;
+    add_snake(state, {{0, 5}, {1, 5}, {2, 5}}, 20);
+    put_food(state, 10, 5);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "left", "wrapped snake crosses the left edge to eat food, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
     state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);

@@ -49,6 +49,7 @@ GameState parse_state(const nlohmann::json& request) {
     state.timeout_ms = game.value("timeout", 0);
     if (game.contains("ruleset") && game["ruleset"].is_object()) {
       const auto& ruleset = game["ruleset"];
+      state.ruleset = ruleset.value("name", std::string{});
       if (ruleset.contains("settings") && ruleset["settings"].is_object()) {
         state.hazard_damage = ruleset["settings"].value("hazardDamagePerTurn", 0);
       }

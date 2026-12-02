@@ -35,6 +35,7 @@ struct GameState {
   int turn = 0;
   int timeout_ms = 0;
   int hazard_damage = 0;
+  std::string ruleset;
 };
 
 // Build one GameState from a /start, /move, or /end request body.

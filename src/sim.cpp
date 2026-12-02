@@ -42,6 +42,7 @@ bool load_sim(const GameState& game, SimState& out) {
   out.height = static_cast<int8_t>(game.height);
   out.turn = static_cast<int16_t>(game.turn < 0 ? 0 : game.turn);
   out.hazard_damage = static_cast<int16_t>(game.hazard_damage < 0 ? 0 : game.hazard_damage);
+  out.wrapped = (game.ruleset == "wrapped") ? 1 : 0;
 
   mark_points(out.food, game.width, game.height, game.food);
   mark_points(out.hazard, game.width, game.height, game.hazards);
@@ -123,8 +124,14 @@ void step(SimState& state, const int* moves) {
 
     int direction = moves[i];
     if (direction < 0 || direction > 3) direction = 0;
-    const int nx = static_cast<int>(snake.body[0].x) + kDx[direction];
-    const int ny = static_cast<int>(snake.body[0].y) + kDy[direction];
+    int nx = static_cast<int>(snake.body[0].x) + kDx[direction];
+    int ny = static_cast<int>(snake.body[0].y) + kDy[direction];
+    if (state.wrapped != 0) {
+      if (nx < 0) nx += state.width;
+      else if (nx >= state.width) nx -= state.width;
+      if (ny < 0) ny += state.height;
+      else if (ny >= state.height) ny -= state.height;
+    }
 
     // The tail always drops. Eating adds the growth later, on the new tail.
     if (snake.length > 1) {

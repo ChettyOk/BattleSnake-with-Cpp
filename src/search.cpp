@@ -61,9 +61,9 @@ int nearest_food(const SimState& state) {
     const int so_far = dist[y * width + x];
     ++read;
     for (int direction = 0; direction < 4; ++direction) {
-      const int nx = x + kDx[direction];
-      const int ny = y + kDy[direction];
-      if (nx < 0 || ny < 0 || nx >= width || ny >= state.height) continue;
+      int nx = 0;
+      int ny = 0;
+      if (!sim_step_point(state, x, y, direction, nx, ny)) continue;
       const int index = ny * width + nx;
       if (blocked[index] != 0 || dist[index] != -1) continue;
       const int next = so_far + 1;
@@ -125,9 +125,9 @@ int voronoi_territory(const SimState& state) {
       const int next = dist[y * width + x] + 1;
       ++read;
       for (int direction = 0; direction < 4; ++direction) {
-        const int nx = x + kDx[direction];
-        const int ny = y + kDy[direction];
-        if (nx < 0 || ny < 0 || nx >= width || ny >= state.height) continue;
+        int nx = 0;
+        int ny = 0;
+        if (!sim_step_point(state, x, y, direction, nx, ny)) continue;
         const int index = ny * width + nx;
         if (blocked[index] != 0 || dist[index] != -1) continue;
         dist[index] = static_cast<int16_t>(next);
@@ -183,7 +183,7 @@ int evaluate(const SimState& state, const EvalWeights& weights) {
     const int center_dist = std::abs(static_cast<int>(me.body[0].x) - cx) + std::abs(static_cast<int>(me.body[0].y) - cy);
     score += (cx + cy - center_dist) * weights.center_bonus;
   }
-  if (me.length > 0) {
+  if (state.wrapped == 0 && me.length > 0) {
     const int hx = me.body[0].x;
     const int hy = me.body[0].y;
     bool opponent_close = false;
@@ -250,9 +250,9 @@ int segments_that_remain(const SimSnake& snake) {
 
 // Starvation and walls are removed before body collision, so they do not block anyone.
 bool dies_before_collision(const SimState& state, const SimSnake& snake, int direction) {
-  const int x = static_cast<int>(snake.body[0].x) + kDx[direction];
-  const int y = static_cast<int>(snake.body[0].y) + kDy[direction];
-  if (x < 0 || y < 0 || x >= state.width || y >= state.height) return true;
+  int x = 0;
+  int y = 0;
+  if (!sim_step_point(state, snake.body[0].x, snake.body[0].y, direction, x, y)) return true;
   if (sim_has_food(state, x, y)) return false;
   int health = static_cast<int>(snake.health) - 1;
   if (sim_has_hazard(state, x, y)) health -= state.hazard_damage;
@@ -282,8 +282,9 @@ bool covers_after_move(const SimState& state, int index, int direction, int x, i
 bool obvious_suicide(const SimState& state, int index, int direction, const int* chosen, int cursor) {
   const SimSnake& snake = state.snakes[index];
   if (snake.length <= 0) return true;
-  const int x = static_cast<int>(snake.body[0].x) + kDx[direction];
-  const int y = static_cast<int>(snake.body[0].y) + kDy[direction];
+  int x = 0;
+  int y = 0;
+  if (!sim_step_point(state, snake.body[0].x, snake.body[0].y, direction, x, y)) return true;
   if (dies_before_collision(state, snake, direction)) return true;
 
   const int own_kept = segments_that_remain(snake);

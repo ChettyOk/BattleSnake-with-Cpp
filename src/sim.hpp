@@ -49,6 +49,7 @@ struct SimState {
   int8_t you = 0;
   int16_t turn = 0;
   int16_t hazard_damage = 0;
+  uint8_t wrapped = 0;
   uint64_t food[kBitWords]{};
   uint64_t hazard[kBitWords]{};
   SimSnake snakes[kMaxSnakes];
@@ -67,6 +68,7 @@ struct SimState {
     you = other.you;
     turn = other.turn;
     hazard_damage = other.hazard_damage;
+    wrapped = other.wrapped;
     std::memcpy(food, other.food, sizeof(food));
     std::memcpy(hazard, other.hazard, sizeof(hazard));
     for (int i = 0; i < other.snake_count; ++i) {
@@ -97,6 +99,21 @@ inline void sim_set_bit(uint64_t* words, int index, bool on) {
 }
 
 inline int sim_index(const SimState& state, int x, int y) { return y * state.width + x; }
+
+// Step one square in `direction`. Wraps around edges when `state.wrapped` is set.
+// Returns false if the destination is out of bounds.
+inline bool sim_step_point(const SimState& state, int x, int y, int direction, int& nx, int& ny) {
+  nx = x + kDx[direction];
+  ny = y + kDy[direction];
+  if (state.wrapped != 0) {
+    if (nx < 0) nx += state.width;
+    else if (nx >= state.width) nx -= state.width;
+    if (ny < 0) ny += state.height;
+    else if (ny >= state.height) ny -= state.height;
+    return true;
+  }
+  return nx >= 0 && ny >= 0 && nx < state.width && ny < state.height;
+}
 
 inline bool sim_has_food(const SimState& state, int x, int y) {
   if (x < 0 || y < 0 || x >= state.width || y >= state.height) return false;
