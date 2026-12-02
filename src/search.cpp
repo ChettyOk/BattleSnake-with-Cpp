@@ -141,15 +141,25 @@ Scored minimize(const SimState& state, int* chosen, int cursor, int depth, Searc
 }
 
 // One depth. False when the clock runs out before every reply is scored.
-bool search_depth(const SimState& state, int depth, SearchLimit* limit, int& move) {
-  int best = -kInf;
-  int best_move = 0;
+// `preferred` is tried first. An equal score still keeps the earlier direction.
+bool search_depth(const SimState& state, int depth, SearchLimit* limit, int preferred, int& move) {
+  int order[4];
+  int count = 0;
+  if (preferred >= 0 && preferred < 4) order[count++] = preferred;
   for (int direction = 0; direction < 4; ++direction) {
+    if (direction == preferred) continue;
+    order[count++] = direction;
+  }
+
+  int best = -kInf;
+  int best_move = 4;
+  for (int i = 0; i < count; ++i) {
+    const int direction = order[i];
     int chosen[kMaxSnakes] = {};
     chosen[state.you] = direction;
     const Scored reply = minimize(state, chosen, 0, depth, limit);
     if (!reply.ok) return false;
-    if (reply.score > best) {
+    if (reply.score > best || (reply.score == best && direction < best_move)) {
       best = reply.score;
       best_move = direction;
     }
@@ -164,7 +174,7 @@ int minimax_move(const SimState& state, int depth) {
   if (depth < 1 || state.you < 0 || state.you >= state.snake_count || !state.snakes[state.you].alive) return 0;
 
   int best_move = 0;
-  if (!search_depth(state, depth, nullptr, best_move)) return 0;
+  if (!search_depth(state, depth, nullptr, -1, best_move)) return 0;
   return best_move;
 }
 
@@ -177,12 +187,14 @@ Deepening iterative_deepening(const SimState& state, int budget_ms) {
 
   SearchLimit limit;
   limit.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(budget_ms);
+  int preferred = -1;
   for (int depth = 1; depth <= 16; ++depth) {
     if (depth > 1 && std::chrono::steady_clock::now() >= limit.deadline) break;
     int move = 0;
-    if (!search_depth(state, depth, &limit, move)) break;
+    if (!search_depth(state, depth, &limit, preferred, move)) break;
     result.move = move;
     result.depth = depth;
+    preferred = move;
   }
   return result;
 }

@@ -82,6 +82,17 @@ int main() {
            "the kept move matches that finished depth");
   }
 
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
+    add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);
+    const battlesnake::Deepening deepened = battlesnake::iterative_deepening(state, 40);
+    expect(deepened.depth >= 1, "ordered search finishes a depth");
+    expect(deepened.move == battlesnake::minimax_move(state, deepened.depth),
+           "trying the previous move first still keeps the earlier tied direction");
+  }
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failure(s)" << std::endl;
     return 1;

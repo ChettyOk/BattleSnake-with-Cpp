@@ -14,6 +14,7 @@ struct Deepening {
 };
 
 // Search depth 1, then 2, and so on. Stop by 300ms and keep the deepest finished depth.
+// Each deeper pass tries the previous pass's move first. Ties still keep the earlier direction.
 // A budget below 300ms stops sooner. A larger budget still stops at 300ms.
 Deepening iterative_deepening(const SimState& state, int budget_ms);
 
