@@ -117,6 +117,16 @@ int main() {
 
   {
     auto state = board(11, 11);
+    state.turn = 40;
+    state.you = 0;
+    add_snake(state, {{0, 1}, {0, 2}, {0, 3}}, 100);
+    add_snake(state, {{3, 1}, {4, 1}, {5, 1}}, 100);
+    const int move = battlesnake::minimax_move(state, 1);
+    expect(move_name(move) == "right", "avoids the corner when an opponent is close, got " + move_name(move));
+  }
+
+  {
+    auto state = board(11, 11);
     state.you = 0;
     add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 100);
     add_snake(state, {{5, 7}, {6, 7}, {7, 7}, {8, 7}}, 100);

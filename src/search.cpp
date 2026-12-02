@@ -179,6 +179,29 @@ int evaluate(const SimState& state) {
     const int center_dist = std::abs(static_cast<int>(me.body[0].x) - cx) + std::abs(static_cast<int>(me.body[0].y) - cy);
     score += (cx + cy - center_dist) * 2;
   }
+  if (me.length > 0) {
+    const int hx = me.body[0].x;
+    const int hy = me.body[0].y;
+    bool opponent_close = false;
+    for (int i = 0; i < state.snake_count; ++i) {
+      if (i == state.you || !state.snakes[i].alive || state.snakes[i].length <= 0) continue;
+      const int dist =
+          std::abs(hx - static_cast<int>(state.snakes[i].body[0].x)) + std::abs(hy - static_cast<int>(state.snakes[i].body[0].y));
+      if (dist <= 4) {
+        opponent_close = true;
+        break;
+      }
+    }
+    if (opponent_close) {
+      const bool on_x_wall = hx <= 0 || hx >= state.width - 1;
+      const bool on_y_wall = hy <= 0 || hy >= state.height - 1;
+      if (on_x_wall && on_y_wall) {
+        score -= 30;
+      } else if (on_x_wall || on_y_wall) {
+        score -= 12;
+      }
+    }
+  }
   const int hunger = std::max(0, 100 - static_cast<int>(me.health));
   if (hunger > 0) {
     const int food_dist = nearest_food(state);
