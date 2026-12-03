@@ -210,6 +210,18 @@ int main() {
            "turn-0 stacked body returns a valid direction, got " + choice.move);
   }
 
+  // 4-snake midgame search with transposition table and distant-opponent cap.
+  {
+    auto state = board(11, 11);
+    state.you = 0;
+    add_snake(state, {{5, 5}, {5, 4}, {5, 3}}, 90);
+    add_snake(state, {{1, 9}, {1, 8}, {1, 7}}, 90);
+    add_snake(state, {{9, 9}, {9, 8}, {9, 7}}, 90);
+    add_snake(state, {{9, 1}, {8, 1}, {7, 1}}, 90);
+    const battlesnake::Deepening deepened = battlesnake::iterative_deepening(state, 50);
+    expect(deepened.depth >= 2, "4-snake search reaches depth 2+ quickly");
+  }
+
   {
     auto state = board(11, 11);
     state.you = 0;

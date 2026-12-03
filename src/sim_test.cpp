@@ -394,6 +394,31 @@ int main() {
     expect(!battlesnake::sim_has_hazard(s, 3, 3), "no hazard bits set");
   }
 
+  // Edge case: squad mode with allowBodyCollisions lets teammates pass through each other.
+  {
+    const auto squad_req = nlohmann::json::parse(R"({
+      "game": {"ruleset": {"name": "squad", "settings": {"squad": {"allowBodyCollisions": true}}}},
+      "turn": 5,
+      "board": {
+        "width": 11,
+        "height": 11,
+        "food": [],
+        "hazards": [],
+        "snakes": [
+          {"id": "me", "squad": "1", "health": 90, "body": [{"x": 5, "y": 5}, {"x": 5, "y": 4}, {"x": 5, "y": 3}]},
+          {"id": "ally", "squad": "1", "health": 90, "body": [{"x": 5, "y": 7}, {"x": 5, "y": 6}, {"x": 6, "y": 6}]}
+        ]
+      },
+      "you": {"id": "me", "squad": "1", "health": 90, "body": [{"x": 5, "y": 5}, {"x": 5, "y": 4}, {"x": 5, "y": 3}]}
+    })");
+    const battlesnake::GameState g = battlesnake::parse_state(squad_req);
+    battlesnake::SimState s;
+    expect(battlesnake::load_sim(g, s) && s.squad_body_safe == 1, "squad body collision flag loads");
+    const int moves[2] = {0, 0};  // me moves up into ally's body at (5,6)
+    battlesnake::step(s, moves);
+    expect(s.snakes[0].alive == 1 && s.snakes[1].alive == 1, "squad teammates survive body overlap");
+  }
+
   if (g_failures != 0) {
     std::cerr << g_failures << " failure(s)" << std::endl;
     return 1;

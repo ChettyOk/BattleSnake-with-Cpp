@@ -37,6 +37,7 @@ struct SimSnake {
   int16_t health = 0;
   int16_t length = 0;
   int8_t alive = 0;
+  int8_t squad = 0;
   Cause cause = Cause::none;
   SimPoint body[kMaxCells];
 };
@@ -51,6 +52,7 @@ struct SimState {
   int16_t hazard_damage = 0;
   uint8_t wrapped = 0;
   uint8_t constrictor = 0;
+  uint8_t squad_body_safe = 0;
   uint64_t food[kBitWords]{};
   uint64_t hazard[kBitWords]{};
   SimSnake snakes[kMaxSnakes];
@@ -71,6 +73,7 @@ struct SimState {
     hazard_damage = other.hazard_damage;
     wrapped = other.wrapped;
     constrictor = other.constrictor;
+    squad_body_safe = other.squad_body_safe;
     std::memcpy(food, other.food, sizeof(food));
     std::memcpy(hazard, other.hazard, sizeof(hazard));
     for (int i = 0; i < other.snake_count; ++i) {
@@ -79,6 +82,7 @@ struct SimState {
       to.health = from.health;
       to.length = from.length;
       to.alive = from.alive;
+      to.squad = from.squad;
       to.cause = from.cause;
       if (from.length > 0) {
         std::memcpy(to.body, from.body, sizeof(SimPoint) * static_cast<std::size_t>(from.length));

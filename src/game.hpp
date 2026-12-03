@@ -20,6 +20,7 @@ struct Point {
 // body.front() is the head. body.back() is the tail.
 struct Snake {
   std::string id;
+  std::string squad;
   int health = 0;
   std::deque<Point> body;
   int length = 0;
@@ -36,6 +37,7 @@ struct GameState {
   int timeout_ms = 0;
   int hazard_damage = 0;
   std::string ruleset;
+  bool allow_squad_body_collisions = false;
 };
 
 // Build one GameState from a /start, /move, or /end request body.
