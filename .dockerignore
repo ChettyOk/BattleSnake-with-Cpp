@@ -1,0 +1,6 @@
+# flyctl launch added from .gitignore
+**/build
+**/logs
+**/.DS_Store
+fly.toml
+.git
